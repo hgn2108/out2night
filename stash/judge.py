@@ -58,7 +58,7 @@ class Judgement(BaseModel):
 
 
 @observe(name="judge_group_text")
-def judge(message: str, facts: str) -> dict:
+def judge(message: str, facts: str, max_words: int = MAX_WORDS) -> dict:
     """Return the judgement plus code checks, with "passed" and a list of "problems"."""
     response = client().models.generate_content(
         model=MODEL,
@@ -79,8 +79,8 @@ def judge(message: str, facts: str) -> dict:
     if j.wrong_about_age:
         problems.append("Says everyone can go when the age rule rules someone out.")
     words = len(message.split())
-    if words > MAX_WORDS:
-        problems.append(f"{words} words, over the {MAX_WORDS}-word limit.")
+    if words > max_words:
+        problems.append(f"{words} words, over the {max_words}-word limit.")
     if _EMOJI.search(message):
         problems.append("Uses emojis.")
     return {"passed": not problems, "problems": problems,

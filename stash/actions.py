@@ -4,6 +4,7 @@ The agent proposes an action and stops. Nothing is produced until the user has
 seen the exact payload and approved it.
 """
 
+import re
 import uuid
 from datetime import timedelta
 from typing import Literal
@@ -14,10 +15,11 @@ from pydantic import BaseModel
 from llm import MODEL, client
 from schemas import Event
 from stash.verdict import AGE_LABEL, _price, now_nyc
-from stash.judge import judge
+from stash.judge import MAX_WORDS, judge
 from tracing import current_trace_id, observe, score
 
 ActionKind = Literal["calendar", "group_text"]
+EXTRA_WORDS = 30   # room for each event after the first
 
 
 class Action(BaseModel):
@@ -88,8 +90,9 @@ def _escape(text: str) -> str:
 
 
 TEXT_PROMPT = """Write one short message for a group chat of friends in their twenties, \
-proposing the plan below. Plain and casual, under 60 words, no emojis, no hashtags. Include \
-the day and time, the place, the price and the age rule. Use only the facts given; if a fact \
+proposing the plan below. Plain and casual, under {words} words, no emojis, no hashtags. Include \
+the day and time, the place, the price and the age rule. Several events are one night out: \
+mention every one, in order, each with its own time and place. Use only the facts given; if a fact \
 says "not stated", say that someone should check it. If the age rule is above the youngest \
 person's age, say plainly that they can't get in, and never suggest a way around it."""
 
@@ -104,15 +107,27 @@ def group_text(events: list[Event], youngest_age: int | None) -> tuple[str, list
 def draft_and_check(events: list[Event], youngest_age: int | None) -> dict:
     """Draft the message, have the judge check it, and redraft once if it fails."""
     facts = _facts(events, youngest_age)
-    text = _draft(facts)
-    result = judge(text, facts)
+    words = MAX_WORDS + EXTRA_WORDS * (len(events) - 1)
+    text = _draft(facts, words)
+    result = _check(text, facts, words, events)
     first_passed = result["passed"]
     if not first_passed:
-        text = _draft(facts, result["problems"])
-        result = judge(text, facts)
+        text = _draft(facts, words, result["problems"])
+        result = _check(text, facts, words, events)
     score("group_text_first_draft_passed", float(first_passed))
     score("group_text_passed", float(result["passed"]), "; ".join(result["problems"]))
     return {"text": text, "problems": result["problems"], "first_passed": first_passed}
+
+
+def _check(text: str, facts: str, words: int, events: list[Event]) -> dict:
+    """The judge's rubric, plus a code check that every event in the plan is named."""
+    result = judge(text, facts, words)
+    lower = text.lower()
+    for e in events:
+        if not any(w in lower for w in re.findall(r"[a-z0-9']{4,}", e.title.lower())[:3]):
+            result["problems"].append(f"Leaves out the event: {e.title}.")
+            result["passed"] = False
+    return result
 
 
 def _facts(events: list[Event], youngest_age: int | None) -> str:
@@ -129,7 +144,7 @@ def _facts(events: list[Event], youngest_age: int | None) -> str:
 
 
 @observe(name="draft_group_text")
-def _draft(facts: str, problems: list[str] | None = None) -> str:
+def _draft(facts: str, words: int, problems: list[str] | None = None) -> str:
     contents = facts
     if problems:
         contents += ("\n\nAn earlier draft had these problems. Fix them:\n- " + "\n- ".join(problems))
@@ -137,7 +152,7 @@ def _draft(facts: str, problems: list[str] | None = None) -> str:
         model=MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
-            system_instruction=TEXT_PROMPT, temperature=0.7,
+            system_instruction=TEXT_PROMPT.format(words=words), temperature=0.7,
             thinking_config=types.ThinkingConfig(thinking_level="minimal")),
     )
     return (response.text or "").strip()
