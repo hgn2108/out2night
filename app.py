@@ -9,10 +9,10 @@ from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
+from find.constraints import parse_constraints  # noqa: E402
 from find.planner import plan_night  # noqa: E402
 from find.router import Route, route  # noqa: E402
 from find.search import search_events  # noqa: E402
-from schemas import Constraints  # noqa: E402
 from stash import store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
 from stash.api import router as stash_router  # noqa: E402
@@ -67,12 +67,17 @@ def _handle(r: Route, message: str, user: str) -> tuple[str, dict]:
         reply = "Your stash:\n" + "\n".join(lines) if lines else "Your stash is empty."
         return reply, {"events": [e.model_dump(mode="json") for e in items]}
 
-    events = search_events(message)
+    c, notes = parse_constraints(message)
+    extra = {"constraints": c.model_dump(mode="json"), "notes": notes}
+    note_text = "".join(f"\n_{n}_" for n in notes)
+
+    events = search_events(message, c)
     if r is Route.PLAN:
-        # Constraint parsing comes in A2; the planner fills in during A5.
-        plans = plan_night(events + store.list_stash(user), Constraints())
-        return f"{len(plans)} plans found.", {
-            "itineraries": [p.model_dump(mode="json") for p in plans]}
+        # The planner fills in during A5.
+        plans = plan_night(events + store.list_stash(user), c)
+        return f"{len(plans)} plans found.{note_text}", {
+            **extra, "itineraries": [p.model_dump(mode="json") for p in plans]}
 
     lines = [f"- {e.title}, {e.venue} ({e.neighborhood})" for e in events]
-    return "Events:\n" + "\n".join(lines), {"events": [e.model_dump(mode="json") for e in events]}
+    return "Events:\n" + "\n".join(lines) + note_text, {
+        **extra, "events": [e.model_dump(mode="json") for e in events]}
