@@ -95,6 +95,8 @@ def _score(e: Event, c: Constraints, stash_ids: set[str]) -> float:
     score = 0.0
     if e.id in stash_ids:
         score += 3
+    if e.source_name == "fixture":
+        score -= 2
     if c.neighborhood and e.neighborhood.lower() == c.neighborhood.lower():
         score += 2
     if c.borough and e.borough == c.borough:

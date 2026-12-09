@@ -60,16 +60,16 @@ async def _fan_out(query: str, c: Constraints | None) -> tuple[list[Event], dict
 
     status: dict[str, str] = {}
     live: list[Event] = []
-    failed = False
     for name, (events, line) in zip(names, results):
         status[name] = line
         live += events
-        failed |= not line.startswith(("ok", "cached"))
 
     live = [e for e in _dedupe(live) if matches_query(e, query)]
-    if failed or len(live) < MIN_LIVE_RESULTS:
+    # Fixtures only fill in when the live sources found too little: a skipped
+    # source (no key) alone doesn't bring them in.
+    if len(live) < MIN_LIVE_RESULTS:
         fixtures = [e for e in _fixtures() if matches_query(e, query)]
-        status["fixtures"] = f"added {len(fixtures)} (fallback)"
+        status["fixtures"] = f"added {len(fixtures)} (only {len(live)} live results)"
         live = _dedupe(live + fixtures)
     return live, status
 

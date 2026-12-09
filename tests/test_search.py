@@ -102,7 +102,7 @@ def test_timeout_and_error_fall_back_to_fixtures(monkeypatch):
     events, status = search.search_with_status("comedy")
     assert status["ticketmaster"].startswith("timeout")
     assert status["nyc_open_data"] == "error: RuntimeError"
-    assert "fallback" in status["fixtures"]
+    assert "only 0 live" in status["fixtures"]
     assert events and all(e.category == "comedy" for e in events)
 
 

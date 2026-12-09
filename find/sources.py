@@ -5,8 +5,10 @@ which find/normalize.py turns into Events. Each one raises on failure; the
 fan-out in find/search.py turns failures and timeouts into fixture fallbacks.
 
 - ticketmaster:   Ticketmaster Discovery API (needs TICKETMASTER_API_KEY)
-- nyc_open_data:  NYC Open Data (Socrata), NYC Parks events; dataset set by
-                  NYC_EVENTS_DATASET
+- nyc_open_data:  NYC Open Data (Socrata). Default: NYC Permitted Event
+                  Information (tvpp-9vvx: street fairs, festivals, markets,
+                  plaza events), which is kept current. The NYC Parks Events
+                  Listing (fudw-fgrp) stopped updating in 2021.
 - web_search:     Gemini with Google Search grounding, asked for JSON
 """
 
@@ -61,8 +63,8 @@ def fetch_ticketmaster(query: str, keyword: str, c: Constraints | None) -> list[
 
 
 def fetch_open_data(query: str, keyword: str, c: Constraints | None) -> list[dict]:
-    dataset = os.environ.get("NYC_EVENTS_DATASET", "fudw-fgrp")
-    date_field = os.environ.get("NYC_EVENTS_DATE_FIELD", "startdate")
+    dataset = os.environ.get("NYC_EVENTS_DATASET", "tvpp-9vvx")
+    date_field = os.environ.get("NYC_EVENTS_DATE_FIELD", "start_date_time")
     start, end = _window(c)
     params = {
         "$where": f"{date_field} between '{start:%Y-%m-%dT00:00:00}' and '{end:%Y-%m-%dT23:59:59}'",
@@ -70,13 +72,17 @@ def fetch_open_data(query: str, keyword: str, c: Constraints | None) -> list[dic
     }
     if keyword:
         params["$q"] = keyword
+    params["$order"] = date_field
     headers = {}
     if token := os.environ.get("SOCRATA_APP_TOKEN"):
         headers["X-App-Token"] = token
     resp = requests.get(SOCRATA_URL.format(dataset=dataset), params=params,
                         headers=headers, timeout=HTTP_TIMEOUT)
     resp.raise_for_status()
-    return resp.json()
+    rows = resp.json()
+    for row in rows:
+        row["_dataset"] = dataset            # lets the normalizer link back to the record
+    return rows
 
 
 GROUNDING_PROMPT = """Find real events in New York City that match this request: {query}

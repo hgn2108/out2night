@@ -23,6 +23,8 @@ from stash import store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
 from stash.api import router as stash_router  # noqa: E402
 
+MAX_REMOVED_SHOWN = 8
+
 app = FastAPI(title="Out Tonight NYC")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(stash_router)
@@ -120,6 +122,8 @@ def format_reply(plans: list[Itinerary], removed: list[str], notes: list[str]) -
                 out.append(f"     {s.detail}")
     if removed:
         out.append("\nRemoved:")
-        out += [f"- {line}" for line in removed]
+        out += [f"- {line}" for line in removed[:MAX_REMOVED_SHOWN]]
+        if len(removed) > MAX_REMOVED_SHOWN:
+            out.append(f"- and {len(removed) - MAX_REMOVED_SHOWN} more (see \"removed\" in the response)")
     out += [f"\n{n}" for n in notes]
     return "\n".join(out)

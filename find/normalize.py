@@ -129,8 +129,23 @@ def _category(segment: str, genre: str) -> str:
     return g or s
 
 
-# --- NYC Open Data (Socrata), NYC Parks events --------------------------------
-# Column names vary between Parks datasets, so each field tries several names.
+# --- NYC Open Data (Socrata) ---------------------------------------------------
+# Two datasets are understood:
+# - NYC Permitted Event Information (tvpp-9vvx), the default: event_name,
+#   start_date_time, event_type, event_borough, event_location. No page link,
+#   so the source link is the official record itself.
+# - NYC Parks Events Listing (fudw-fgrp): title, date, start_time, HTML
+#   description, cost_free, and url as a slug on nycgovparks.org.
+# Each field tries the names both datasets use.
+
+# Permitted-event types that aren't something to go to (games, film shoots, setup).
+NOT_PUBLIC = re.compile(r"sport|production|construction|rigging|load in|filming|"
+                        r"block party|religious|demonstration|press|theater load", re.I)
+
+
+# Permitted-event types held on public streets and plazas, open to anyone walking by.
+OPEN_TO_ALL = re.compile(r"street event|street fair|farmers market|plaza|parade", re.I)
+
 
 def _first(raw: dict, *keys: str) -> str:
     for k in keys:
@@ -140,31 +155,45 @@ def _first(raw: dict, *keys: str) -> str:
     return ""
 
 
+def _strip_html(text: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&#39;", "'")
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def from_open_data(raw: dict) -> Event | None:
-    title = _first(raw, "title", "name", "event_name")
-    start = _parse_dt(_first(raw, "startdate", "start_date", "date", "start_date_time"),
-                      _first(raw, "starttime", "start_time") or None)
+    title = _first(raw, "event_name", "title", "name")
+    start = _parse_dt(_first(raw, "start_date_time", "date", "startdate", "start_date"),
+                      _first(raw, "start_time", "starttime") or None)
     if not title or not start:
         return None
+    event_type = _first(raw, "event_type", "category", "categories")
+    if NOT_PUBLIC.search(event_type):
+        return None
 
-    description = _first(raw, "description", "snippet")
+    description = _strip_html(_first(raw, "description", "snippet"))
     cost_text = _first(raw, "cost_description", "cost")
-    free = _first(raw, "cost_free", "free").lower() in ("1", "true", "yes", "y")
-    price = 0.0 if free else None
+    free_flag = _first(raw, "cost_free", "free").lower()
+    if free_flag in ("1", "true", "yes", "y"):
+        price, cost_text = 0.0, cost_text or "free"
+    elif free_flag == "" and "event_type" in raw:
+        price, cost_text = 0.0, "free (public permitted event)"
+    else:
+        price = None
     age_rule, quote = age_from_text(description, cost_text)
+    if age_rule == "not_stated" and OPEN_TO_ALL.search(event_type):
+        # A permit for a public street, plaza, market or parade: nobody can be turned away.
+        age_rule, quote = "all_ages", f"Public {event_type.lower()} on a city-permitted street or plaza"
 
-    borough = _first(raw, "borough", "boro")
+    borough = _first(raw, "event_borough", "borough", "boro")
     borough = BOROUGH_CODES.get(borough.upper(), borough.title()) if borough else ""
-    url = _first(raw, "url", "link", "event_url")
-    if isinstance(raw.get("url"), dict):
-        url = raw["url"].get("url", "")
     raw_id = _first(raw, "event_id", "id", "eventid")
     return Event(
         id=f"nyc-{raw_id or _hash_id(title, str(start))}",
-        title=title,
+        title=title.title() if title.isupper() else title,
         start=start,
         date_text_raw=f"{start:%a %b %d, %-I:%M%p}",
-        venue=_first(raw, "location_description", "location", "park_name", "parknames"),
+        venue=_first(raw, "event_location", "location_description", "location"),
         neighborhood="",
         borough=borough,
         price_min=price,
@@ -172,14 +201,28 @@ def from_open_data(raw: dict) -> Event | None:
         price_note=cost_text,
         age_rule=age_rule,
         age_evidence_quote=quote,
-        category=_first(raw, "category", "categories", "event_type").split(",")[0].strip().lower(),
-        vibe_tags=["free"] if free else [],
+        category=event_type.split(",")[0].strip().lower(),
+        vibe_tags=["free"] if price == 0 else [],
         source_type="search",
         source_name="nyc_open_data",
-        source_url=url,
+        source_url=_open_data_url(raw, start, raw_id),
         evidence_quote=title,
         confidence=0.9,
     )
+
+
+def _open_data_url(raw: dict, start: datetime, raw_id: str) -> str:
+    url = raw.get("url")
+    if isinstance(url, dict):
+        url = url.get("url", "")
+    if url and url.startswith("http"):
+        return url
+    if url:                                     # Parks listing: a slug
+        return f"https://www.nycgovparks.org/events/{start:%Y/%m/%d}/{url}"
+    dataset = raw.get("_dataset", "tvpp-9vvx")
+    if raw_id:                                  # the official permit record
+        return f"https://data.cityofnewyork.us/resource/{dataset}.json?event_id={raw_id}"
+    return ""
 
 
 # --- Gemini with Google Search grounding: one JSON object we asked for -------
