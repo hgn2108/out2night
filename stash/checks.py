@@ -16,6 +16,7 @@ import requests
 from schemas import Event
 from tracing import observe
 
+MAX_READ = 8     # events read from one post
 DOUBTFUL = 0.5   # below CONFIRM_BELOW in stash/api.py, so the user confirms first
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -36,6 +37,28 @@ def run(event: Event, today: date) -> Event:
     _lookup_venue(event)
     _check_city(event)
     return event
+
+
+def roundup(event: Event, roundup_by: str, index: int, events: int, listed: int,
+            cut_off: bool, date_from_header: bool) -> None:
+    """Guards for posts that list many events, such as "things to do this weekend".
+
+    Roundup items carry less detail than an organizer's own flyer, borrow their
+    date from the post's heading, and are often cut off at the screen's edge.
+    """
+    if roundup_by:
+        where = f", one of {listed} items" if listed > 1 else ""
+        event.intake_notes.append(f"From a roundup by {roundup_by}{where}, not the organizer. "
+                                  "Check the listing before you go.")
+        if not event.source_name:
+            event.source_name = roundup_by
+    if index == 0 and events > MAX_READ:
+        event.intake_notes.append(f"The post lists {events} events; I read the first {MAX_READ}.")
+    if cut_off:
+        _doubt(event, "Part of this is cut off in the screenshot. Check the full post.")
+    if date_from_header:
+        _doubt(event, f"The date comes from the post's heading ({event.date_text_raw}), "
+                      "not from this item.")
 
 
 def in_nyc(event: Event) -> bool:

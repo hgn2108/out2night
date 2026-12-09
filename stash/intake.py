@@ -21,7 +21,7 @@ from tracing import observe
 
 NYC = ZoneInfo("America/New_York")
 MAX_PAGE_BYTES = 500_000
-MAX_EVENTS = 8
+MAX_EVENTS = checks.MAX_READ
 
 
 class IntakeError(Exception):
@@ -29,6 +29,9 @@ class IntakeError(Exception):
 
 
 class Extracted(BaseModel):
+    is_event: bool          # false for restaurants, shops, products, ads in a roundup
+    cut_off: bool           # partly outside the screenshot
+    date_from_header: bool  # date taken from the post's heading, not the item itself
     title: str
     date_text_raw: str
     start: str | None
@@ -51,6 +54,8 @@ class Extracted(BaseModel):
 
 class Flyer(BaseModel):
     is_event: bool
+    roundup_by: str         # account that compiled other organizers' events, if it is a roundup
+    listed_count: int       # items the post lists, events or not
     events: list[Extracted]
 
 
@@ -65,10 +70,22 @@ Rules:
 - events: one entry per separate event. A flyer for a series, tour or weekly night with several \
 dates, or a list of different shows, has one entry per date or show. One show with several \
 performers is one event.
+- Roundups: posts from accounts or sites that list several organizers' events ("10 things to do \
+this weekend"). Set roundup_by to that account or site, and give each item its own entry. Fill \
+each item only from its own text. Never carry a price, time, venue or age rule from one item to \
+another. If an item has no date but the post's heading gives one ("this weekend", "Dec 12-14"), \
+use it and set date_from_header to true. A shared city in the heading applies to every item.
+- roundup_by is empty when the organizer is posting its own event or events.
+- listed_count: how many items the post lists, including ones that are not events or are cut off.
+- Per item, is_event is false for restaurants, bars or shops with no specific event, products, \
+giveaways, ads and sponsored posts. cut_off is true when the item runs off the edge of the \
+screenshot so part of it is missing.
 - date_text_raw: the date and time exactly as written.
 - start: the event start as ISO 8601 local time (YYYY-MM-DDTHH:MM:SS). Resolve weekdays and \
 dates without a year to the next occurrence on or after today. Null if there is no date, or \
-no way to tell which day is meant. If only the time is missing, use 00:00:00.
+no way to tell which day is meant. If only the time is missing, use 00:00:00. For one event \
+that runs over a range of dates (a market, exhibit, pop-up or festival), it is one entry: set \
+start to the next day it is open on or after today, and keep the whole range in date_text_raw.
 - price_min and price_max: ticket or cover price in dollars. Free is 0. Put fees, door price, \
 drink minimums, RSVP rules and time-limited prices in price_note.
 - age_rule: 21_plus, 18_plus or all_ages only when the source says so in words such as \
@@ -121,17 +138,22 @@ def extract_events(*, image: bytes | None = None, mime_type: str = "image/png",
         ),
     )
     got: Flyer | None = response.parsed
-    found = [e for e in (got.events if got and got.is_event else []) if e.title]
+    found = [e for e in (got.events if got and got.is_event else []) if e.title and e.is_event]
     if not found:
         if url:
             raise IntakeError("I couldn't read an event from that link. "
                               "Send a screenshot of the post instead.")
         raise IntakeError("I couldn't find an event in that. Try a clearer screenshot.")
 
-    events = [Event(id=uuid.uuid4().hex[:12], start=_parse_start(e.start), source_type=source_type,
-                    source_url=url, **e.model_dump(exclude={"start"}))
-              for e in found[:MAX_EVENTS]]
-    return [checks.run(e, today) for e in events]
+    events = []
+    for i, item in enumerate(found[:MAX_EVENTS]):
+        event = Event(id=uuid.uuid4().hex[:12], start=_parse_start(item.start), source_type=source_type,
+                      source_url=url, **item.model_dump(exclude={"start", "is_event", "cut_off",
+                                                                  "date_from_header"}))
+        checks.roundup(event, got.roundup_by, i, len(found), max(got.listed_count, len(found)),
+                       cut_off=item.cut_off, date_from_header=item.date_from_header)
+        events.append(checks.run(event, today))
+    return events
 
 
 def _parse_start(value: str | None) -> datetime | None:
