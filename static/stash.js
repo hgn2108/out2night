@@ -68,6 +68,32 @@
   const fileInput = el("input");
   fileInput.type = "file"; fileInput.accept = "image/*"; fileInput.hidden = true;
 
+  // Real posts saved from Instagram, Dec 17-19 plus a few that test the guards.
+  const EXAMPLES = [
+    ["nervous-records", "Dec 17, 21+"],
+    ["westwood", "Dec 17, midnight"],
+    ["sleigh", "Dec 17, SOB's"],
+    ["young-money", "Dec 18, an ad"],
+    ["friendsmas", "Dec 19"],
+    ["kpopsound", "Not in NYC"],
+    ["literary-cafe", "Old post"],
+    ["covers-4-lovers", "Jan 31"],
+  ];
+  const examples = el("div", "examples");
+  const strip = el("div", "strip");
+  for (const [name, hint] of EXAMPLES) {
+    const b = el("button", "example");
+    const img = el("img");
+    img.src = `/static/examples/${name}.jpg`; img.alt = hint; img.loading = "lazy";
+    b.append(img, el("span", "", hint));
+    b.onclick = async () => {
+      const blob = await (await fetch(img.src)).blob();
+      shareFile(new File([blob], `${name}.jpg`, { type: "image/jpeg" }));
+    };
+    strip.append(b);
+  }
+  examples.append(el("label", "", "No screenshot handy? Try one of these"), strip);
+
   const paste = el("div", "paste");
   const textInput = el("textarea");
   textInput.placeholder = "Or paste a link or caption";
@@ -80,7 +106,7 @@
   const inbox = el("div");
   const recheck = el("button", "plain recheck", "Re-check my stash");
   recheck.onclick = () => recheckNow(recheck);
-  panel.append(head, sub, who, drop, fileInput, paste, notice, pending, recheck, inbox, list);
+  panel.append(head, sub, who, drop, fileInput, examples, paste, notice, pending, recheck, inbox, list);
   document.body.append(toggle, panel);
 
   // ----- cards -----

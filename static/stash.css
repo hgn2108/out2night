@@ -41,6 +41,12 @@
 #stash .drop.over { background: #d6ecf9; border-color: #0D3B66; }
 #stash .drop strong { display: block; }
 #stash .drop span { font-size: .82rem; color: #51667a; }
+#stash .examples { margin: .6rem 0 .2rem; }
+#stash .examples label { display: block; font-size: .8rem; color: #51667a; margin-bottom: .3rem; }
+#stash .examples .strip { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .3rem; }
+#stash button.example { flex: 0 0 72px; padding: 0; overflow: hidden; font-weight: 400; }
+#stash button.example img { display: block; width: 72px; height: 90px; object-fit: cover; object-position: top; }
+#stash button.example span { display: block; padding: .2rem .25rem; font-size: .68rem; line-height: 1.15; }
 #stash .paste { display: flex; gap: .5rem; margin-bottom: 1rem; }
 #stash .paste textarea { flex: 1; min-height: 2.6rem; height: 2.6rem; resize: vertical; }
 
