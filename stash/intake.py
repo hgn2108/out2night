@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from llm import MODEL, client
 from schemas import Event
 from stash import checks
-from tracing import observe
+from tracing import observe, score
 
 NYC = ZoneInfo("America/New_York")
 MAX_PAGE_BYTES = 500_000
@@ -178,7 +178,13 @@ def extract_events(*, image: bytes | None = None, mime_type: str = "image/png",
                        cut_off=item.cut_off, date_from_header=item.date_from_header)
         checks.post(event, got.posted_by if got.sponsored else "", got.more_slides, item.doubts)
         events.append(checks.run(event, today))
-    return checks.keep_nyc(events)
+    events = checks.keep_nyc(events)
+    # Online eval: how much of what users share the reader is unsure about.
+    doubtful = sum(e.confidence <= checks.DOUBTFUL for e in events)
+    score("extraction_events", float(len(events)))
+    score("extraction_doubtful", doubtful / len(events),
+          "; ".join(n for e in events for n in e.intake_notes)[:500])
+    return events
 
 
 def _parse_start(value: str | None) -> datetime | None:

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from llm import MODEL, client
 from schemas import Event, Verdict
 from stash.verdict import AGE_LABEL, now_nyc
-from tracing import observe
+from tracing import observe, score
 
 # At full reasoning effort the search call runs past a minute. Low effort usually
 # takes 10 to 20 seconds but sometimes stalls, so a stalled search is retried once
@@ -69,9 +69,13 @@ def verify(event: Event) -> Verdict:
         return Verdict(event_id=event.id, status="unverified", checked_at=checked_at,
                        diffs=["I couldn't check the listing just now. Try again."])
     if listing is None or not listing.found:
+        score("critic_listing_found", 0.0)
         return Verdict(event_id=event.id, status="not_found", checked_at=checked_at)
 
     conflicts, notes = _compare(event, listing)
+    # Online eval: how often what was saved matches the official listing.
+    score("critic_listing_found", 1.0)
+    score("critic_agrees", float(not conflicts), "; ".join(conflicts))
     return Verdict(
         event_id=event.id,
         status="conflict" if conflicts else "confirmed",

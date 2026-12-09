@@ -48,6 +48,7 @@ TODO (Person A): steps and what you should see.
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
 | Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
 | Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
+| Online evals | Evaluation | Live traffic is scored in Langfuse: `extraction_doubtful` per shared item (`stash/intake.py`), `critic_agrees` and `critic_listing_found` per listing check (`stash/critic.py`), and `group_text_passed` per drafted text (`stash/actions.py`) |
 
 ## Layout
 
