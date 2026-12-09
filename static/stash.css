@@ -41,6 +41,8 @@
 #stash .drop.over { background: #d6ecf9; border-color: #0D3B66; }
 #stash .drop strong { display: block; }
 #stash .drop span { font-size: .82rem; color: #51667a; }
+#stash .tastes { margin: -.4rem 0 .7rem; font-size: .82rem; color: #51667a; }
+#stash .tastes:empty { display: none; }
 #stash .examples { margin: .6rem 0 .2rem; }
 #stash .examples label { display: block; font-size: .8rem; color: #51667a; margin-bottom: .3rem; }
 #stash .examples .strip { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .3rem; }

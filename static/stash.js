@@ -62,6 +62,7 @@
   nameBox.append(el("label", "", "Your handle (keeps your stash)"), nameInput);
   ageBox.append(el("label", "", "Youngest age"), ageInput);
   who.append(nameBox, ageBox);
+  const tasteLine = el("p", "tastes");
 
   const drop = el("div", "drop");
   drop.append(el("strong", "", "Drop a screenshot or flyer"), el("span", "", "or click to choose, or paste an image"));
@@ -106,7 +107,7 @@
   const inbox = el("div");
   const recheck = el("button", "plain recheck", "Re-check my stash");
   recheck.onclick = () => recheckNow(recheck);
-  panel.append(head, sub, who, drop, fileInput, examples, paste, notice, pending, recheck, inbox, list);
+  panel.append(head, sub, who, tasteLine, drop, fileInput, examples, paste, notice, pending, recheck, inbox, list);
   document.body.append(toggle, panel);
 
   // ----- cards -----
@@ -286,8 +287,20 @@
     refresh();
   }
 
+  async function refreshProfile() {
+    try {
+      const p = await api("/stash/profile");
+      if (!youngestAge() && p.youngest_age) {
+        localStorage.setItem("o2n_youngest", p.youngest_age);
+        ageInput.value = p.youngest_age;
+      }
+      tasteLine.textContent = p.tastes.length ? `You tend to save: ${p.tastes.join(", ")}` : "";
+    } catch (err) { tasteLine.textContent = ""; }
+  }
+
   async function refresh() {
     refreshInbox();
+    refreshProfile();
     try {
       const items = await api(withAge("/stash"));
       toggle.querySelector(".count").textContent = items.length;
@@ -351,7 +364,15 @@
     nameInput.value = user();
     refresh();
   };
-  ageInput.onchange = () => { localStorage.setItem("o2n_youngest", ageInput.value); refresh(); };
+  ageInput.onchange = async () => {
+    localStorage.setItem("o2n_youngest", ageInput.value);
+    const age = parseInt(ageInput.value, 10);
+    try {
+      await api("/stash/profile", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ youngest_age: Number.isNaN(age) ? null : age }) });
+    } catch (err) { /* the local copy still works */ }
+    refresh();
+  };
 
   window.Stash = { user, youngestAge, refresh, open: () => panel.classList.add("open") };
   refresh();

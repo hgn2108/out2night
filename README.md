@@ -44,7 +44,7 @@ TODO (Person A): steps and what you should see.
 | Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
 | Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
-| Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle) |
+| Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle), `stash/tastes.py` (what you tend to save, weighted toward events you acted on, plus your youngest age and budget; `GET /stash/profile`) |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
 | Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
 | Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
@@ -55,7 +55,7 @@ TODO (Person A): steps and what you should see.
 |---|---|---|
 | `schemas.py` | Shared models: Event, Constraints, Itinerary, Verdict | both |
 | `find/` | Event search, fan-out, planner, guardrail | Person A |
-| `stash/` | Screenshot and link intake, stash store, critic, approvals | Person B |
+| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals | Person B |
 | `evals/` | Offline evals | both |
 | `tracing.py` | Langfuse tracing | Person B |
 | `fixtures/` | Sample events, stash items and flyers for building and evals | both |

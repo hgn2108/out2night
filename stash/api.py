@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from schemas import Event
-from stash import actions, rechecker, store
+from stash import actions, rechecker, store, tastes
 from stash.critic import verify
 from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
@@ -99,6 +99,7 @@ def resolve_action(action_id: str, decision: str, x_user: str = Header("guest"))
         _record_decision(action, decision)
     if decision == "reject":
         return {"status": "rejected", "action_id": action_id}
+    tastes.remember_action(x_user, action["event_ids"])
     return {"status": "approved", "action": action}
 
 
@@ -106,6 +107,23 @@ def resolve_action(action_id: str, decision: str, x_user: str = Header("guest"))
 def _record_decision(action: dict, decision: str) -> dict:
     """Put the user's decision in the trace next to the proposal it answers."""
     return {"action_id": action["id"], "kind": action["kind"], "decision": decision}
+
+
+class Settings(BaseModel):
+    youngest_age: int | None = None
+    budget: float | None = None
+
+
+@router.get("/profile")
+def get_profile(x_user: str = Header("guest")):
+    """What this user tends to save, and the group settings they last used."""
+    return tastes.profile(x_user)
+
+
+@router.put("/profile")
+def put_profile(settings: Settings, x_user: str = Header("guest")):
+    tastes.remember_settings(x_user, settings.model_dump(exclude_unset=True))
+    return tastes.profile(x_user)
 
 
 @router.post("/recheck")

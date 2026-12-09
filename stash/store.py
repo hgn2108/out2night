@@ -18,6 +18,7 @@ _FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
 _mem: dict[str, dict[str, Event]] = {}
 _mem_actions: dict[str, dict[str, dict]] = {}
 _mem_inbox: dict[str, dict[str, dict]] = {}
+_mem_profile: dict[str, dict] = {}
 _db = None
 
 
@@ -141,3 +142,20 @@ def mark_read(user: str, notice_id: str) -> None:
         _user_doc(user).collection("inbox").document(notice_id).update({"read": True})
     elif notice_id in _mem_inbox.get(user, {}):
         _mem_inbox[user][notice_id]["read"] = True
+
+
+# Settings and taste signals kept on the user's own document.
+
+def get_profile(user: str) -> dict:
+    if _firestore():
+        snap = _user_doc(user).get()
+        return (snap.to_dict() or {}).get("profile", {}) if snap.exists else {}
+    return dict(_mem_profile.get(user, {}))
+
+
+def update_profile(user: str, fields: dict) -> None:
+    if _firestore():
+        _ensure_seeded(user)
+        _user_doc(user).set({"profile": fields}, merge=True)
+    else:
+        _mem_profile.setdefault(user, {}).update(fields)
