@@ -1,38 +1,78 @@
 """Per-user stash of saved events. Owner: Person B.
 
-In memory for now, to be replaced with Firestore. The "grader" user starts with
-the fixture stash so the planner and the README tasks have something to work on.
+Stored in Firestore when GOOGLE_CLOUD_PROJECT is set (Cloud Run), otherwise in
+memory. The "grader" user starts with the fixture stash so the planner and the
+README tasks have something to work on.
 """
 
 import json
+import os
 from pathlib import Path
 
 from schemas import Event
 
-_FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
 SEEDED_USER = "grader"
-_mem: dict[str, list[Event]] = {}
+COLLECTION = "out2night_users"
+_FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
+
+_mem: dict[str, dict[str, Event]] = {}
+_db = None
 
 
-def _load(user: str) -> list[Event]:
-    if user not in _mem:
-        seed = json.loads(_FIXTURES.read_text()) if user == SEEDED_USER else []
-        _mem[user] = [Event(**e) for e in seed]
-    return _mem[user]
+def _firestore():
+    global _db
+    if _db is None and os.environ.get("GOOGLE_CLOUD_PROJECT"):
+        from google.cloud import firestore
+        _db = firestore.Client()
+    return _db
+
+
+def _user_doc(user: str):
+    return _firestore().collection(COLLECTION).document(user)
+
+
+def _seed(user: str) -> list[Event]:
+    if user != SEEDED_USER:
+        return []
+    return [Event(**e) for e in json.loads(_FIXTURES.read_text())]
+
+
+def _ensure_seeded(user: str) -> None:
+    """Write the fixture stash for the seeded user the first time it is read."""
+    if _firestore():
+        doc = _user_doc(user)
+        if doc.get().exists:
+            return
+        doc.set({"seeded": True})
+        for event in _seed(user):
+            doc.collection("stash").document(event.id).set(event.model_dump(mode="json"))
+    elif user not in _mem:
+        _mem[user] = {e.id: e for e in _seed(user)}
 
 
 def list_stash(user: str) -> list[Event]:
-    """All events the user has saved."""
-    return list(_load(user))
+    """All events the user has saved, soonest first, undated last."""
+    _ensure_seeded(user)
+    if _firestore():
+        events = [Event(**d.to_dict()) for d in _user_doc(user).collection("stash").stream()]
+    else:
+        events = list(_mem[user].values())
+    return sorted(events, key=lambda e: (e.start is None, e.start or 0, e.title))
 
 
 def save_event(user: str, event: Event) -> Event:
     """Add an event to the user's stash, replacing any with the same id."""
-    items = [e for e in _load(user) if e.id != event.id]
-    items.append(event)
-    _mem[user] = items
+    _ensure_seeded(user)
+    if _firestore():
+        _user_doc(user).collection("stash").document(event.id).set(event.model_dump(mode="json"))
+    else:
+        _mem[user][event.id] = event
     return event
 
 
 def delete_event(user: str, event_id: str) -> None:
-    _mem[user] = [e for e in _load(user) if e.id != event_id]
+    _ensure_seeded(user)
+    if _firestore():
+        _user_doc(user).collection("stash").document(event_id).delete()
+    else:
+        _mem[user].pop(event_id, None)
