@@ -12,7 +12,7 @@ from pydantic import BaseModel  # noqa: E402
 from find.constraints import parse_constraints  # noqa: E402
 from find.planner import plan_with_removed  # noqa: E402
 from find.router import Route, route  # noqa: E402
-from find.search import matches_query, search_events  # noqa: E402
+from find.search import matches_query, search_with_status  # noqa: E402
 from schemas import Itinerary  # noqa: E402
 from stash import store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
@@ -40,6 +40,10 @@ def chat(req: ChatRequest, x_user: str = Header(store.SEEDED_USER)):
     try:
         r = route(req.message)
         reply, data = handle(r, req.message, x_user)
+        steps = [{"name": "route", "args": {"message": req.message}, "result": {"route": r.value}}]
+        if "sources" in data:
+            steps.append({"name": "search_events", "args": {"query": req.message},
+                          "result": data["sources"]})
     except Exception as e:
         if "RESOURCE_EXHAUSTED" in str(e) or "429" in str(e):
             raise HTTPException(
@@ -48,8 +52,7 @@ def chat(req: ChatRequest, x_user: str = Header(store.SEEDED_USER)):
             )
         raise HTTPException(status_code=500, detail=str(e))
     return {"response": reply, "session_id": session_id, "route": r.value,
-            "tool_calls": [{"name": "route", "args": {"message": req.message},
-                            "result": {"route": r.value}}], **data}
+            "tool_calls": steps, **data}
 
 
 def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
@@ -72,9 +75,10 @@ def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
     # search and plan: stash items first, search results fill the gaps.
     c, notes = parse_constraints(message)
     stash = [e for e in store.list_stash(user) if matches_query(e, message)]
-    events = search_events(message, c)
+    events, source_status = search_with_status(message, c)
     plans, removed = plan_with_removed(stash + events, c, {e.id for e in stash})
     return format_reply(plans, removed, notes), {
+        "sources": source_status,
         "constraints": c.model_dump(mode="json"),
         "notes": notes,
         "removed": removed,
