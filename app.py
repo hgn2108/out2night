@@ -1,4 +1,5 @@
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -23,13 +24,26 @@ from find.router import Route, route  # noqa: E402
 from find.search import matches_query, search_with_status  # noqa: E402
 from find.writer import write_reasons  # noqa: E402
 from schemas import Itinerary  # noqa: E402
-from stash import store  # noqa: E402
+from stash import dedupe, store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
 from stash.api import router as stash_router  # noqa: E402
+from stash.mcp_server import server as mcp_server  # noqa: E402
 
 MAX_REMOVED_SHOWN = 8
 
-app = FastAPI(title="Out Tonight NYC")
+# The stash as an MCP server at /mcp (stateless, so it works across Cloud Run instances).
+mcp_app = mcp_server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True,
+                                         json_response=True, host="0.0.0.0")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    async with mcp_server.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Out Tonight NYC", lifespan=lifespan)
+app.router.routes.extend(mcp_app.routes)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(stash_router)
 
@@ -89,7 +103,9 @@ def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
             event = extract_event(url=url) if url else extract_event(text=message)
         except IntakeError as e:
             return str(e), {}
-        store.save_event(user, event)
+        event, merged = dedupe.save(user, event)
+        if merged:
+            return f"Already in your stash: {event.title}. {merged}", {"events": [event.model_dump(mode="json")]}
         return f"Saved to your stash: {event.title}", {"events": [event.model_dump(mode="json")]}
 
     if r is Route.STASH_QUESTION:

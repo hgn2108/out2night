@@ -7,3 +7,4 @@ python-multipart>=0.0.9
 google-cloud-firestore>=2.16
 langfuse>=5.3
 openinference-instrumentation-google-genai>=1.7
+mcp>=2.3,<3
