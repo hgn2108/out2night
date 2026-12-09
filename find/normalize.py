@@ -137,6 +137,12 @@ def _category(segment: str, genre: str) -> str:
 # - NYC Parks Events Listing (fudw-fgrp): title, date, start_time, HTML
 #   description, cost_free, and url as a slug on nycgovparks.org.
 # Each field tries the names both datasets use.
+# Permits whose name shows they aren't something to go to: closures, upkeep,
+# installations left up for days.
+NOT_AN_EVENT = re.compile(r"\bclosures?\b|\bclosed\b|maintenance|\brepairs?\b|menorah|"
+                          r"installation|\bstorage\b|\bstaging\b|set[- ]?up|\btesting\b", re.I)
+ALL_DAY_HOURS = 12        # a midnight start lasting this long is a permit window, not a showtime
+
 
 # Permitted-event types that aren't something to go to (games, film shoots, setup).
 NOT_PUBLIC = re.compile(r"sport|production|construction|rigging|load in|filming|"
@@ -168,7 +174,9 @@ def from_open_data(raw: dict) -> Event | None:
     if not title or not start:
         return None
     event_type = _first(raw, "event_type", "category", "categories")
-    if NOT_PUBLIC.search(event_type):
+    if NOT_PUBLIC.search(event_type) or NOT_AN_EVENT.search(title):
+        return None
+    if _all_day_permit(raw, start):
         return None
 
     description = _strip_html(_first(raw, "description", "snippet"))
@@ -209,6 +217,13 @@ def from_open_data(raw: dict) -> Event | None:
         evidence_quote=title,
         confidence=0.9,
     )
+
+def _all_day_permit(raw: dict, start: datetime) -> bool:
+    """A permit that starts at midnight and runs all day (or has no end) has no real showtime."""
+    if (start.hour, start.minute) != (0, 0) or "event_type" not in raw:
+        return False
+    end = _parse_dt(_first(raw, "end_date_time", "enddate", "end_date") or None)
+    return end is None or (end - start).total_seconds() >= ALL_DAY_HOURS * 3600
 
 
 def _open_data_url(raw: dict, start: datetime, raw_id: str) -> str:
