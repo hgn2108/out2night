@@ -17,6 +17,7 @@ from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
 
+import tracing
 from schemas import Event
 from stash.checks import in_nyc
 from stash.intake import IntakeError, extract_events
@@ -126,3 +127,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    tracing.flush()
