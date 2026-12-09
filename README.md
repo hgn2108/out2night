@@ -13,14 +13,38 @@ This project starts from [NYC Food Hunter](https://github.com/gsr2149/NYC-Food-A
 
 ## Tasks to try
 
-TODO: three tasks, each with exact steps and what you should see.
+### 1. Find events for a group
+
+TODO (Person A): steps and what you should see.
+
+### 2. Stash a flyer and check it against the real listing
+
+1. Open the deployed agent and click **Stash** in the top right.
+2. Set **Your handle** to `grader` and **Youngest age** to `20`. Five sample events are already saved for this handle. Each card has a one-line verdict: the 21+ rave says "It's 21+ and the youngest of you is 20."
+3. Paste this into **Or paste a link or caption** and click **Add**:
+   `Christmas Spectacular Starring the Radio City Rockettes, Radio City Music Hall, Tue Dec 29 at 7pm, $20, 21+ only`
+4. A new card appears after about 5 seconds, read as Dec 29, 7:00 PM, $20, 21+, with "It's 21+ and the youngest of you is 20."
+5. On that card click **Check the listing**. After about 15 seconds the card shows "Differs from the official listing", lists where it disagrees with what you saved (the listing is all ages and costs more than $20), and links to the listing.
+6. Reload the page. The stash and the check result are still there.
+
+### 3. Approve a calendar file and a group text
+
+1. In the stash for `grader`, click **Text the group** on any upcoming event.
+2. A box shows "Waiting for your approval" with the exact message. Nothing has been sent or copied yet. Click **Cancel**: it says "Cancelled. Nothing was created."
+3. Click **Text the group** again, then **Approve**. The message is copied to your clipboard and shown on the card.
+4. Click **Add to calendar**, read the calendar file shown, then **Approve**. An `out-tonight.ics` file downloads and opens in any calendar app.
 
 ## Concepts and where they live
 
-TODO: one row per concept that works on the deployed app.
-
 | Concept | Group | File |
 |---|---|---|
+| TODO (Person A) | | `find/` |
+| Structured output | Tools and Harnesses | `stash/intake.py` (flyer, link or caption to an `Event`), `stash/critic.py` |
+| Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
+| Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
+| Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle) |
+| Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
+| Offline eval suite | Evaluation | `evals/extraction.py`, `evals/flyer_labels.csv` |
 
 ## Layout
 
@@ -28,7 +52,9 @@ TODO: one row per concept that works on the deployed app.
 |---|---|---|
 | `schemas.py` | Shared models: Event, Constraints, Itinerary, Verdict | both |
 | `find/` | Event search, fan-out, planner, guardrail | Person A |
-| `stash/` | Screenshot and link intake, stash store, critic | Person B |
+| `stash/` | Screenshot and link intake, stash store, critic, approvals | Person B |
+| `evals/` | Offline evals | both |
+| `tracing.py` | Langfuse tracing | Person B |
 | `fixtures/` | Sample events, stash items and flyers for building and evals | both |
 
 ## Run locally
@@ -37,4 +63,10 @@ TODO: one row per concept that works on the deployed app.
 uv sync
 cp .env.example .env
 uv run uvicorn app:app --port 8080
+```
+
+Run the flyer extraction eval:
+
+```bash
+uv run python -m evals.extraction
 ```
