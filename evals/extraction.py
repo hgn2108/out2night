@@ -83,7 +83,12 @@ def main() -> None:
     totals, results = defaultdict(lambda: [0, 0]), []
     passed = defaultdict(list)        # (file, row index) -> [all fields right, per run]
     extra = 0                          # events extracted that no label row describes
+    missing = sorted(f for f in by_file if not (FLYERS / f).exists())
+    if missing:
+        print(f"Skipping {len(missing)} labeled flyer(s) not in fixtures/flyers: {', '.join(missing)}\n")
     for file, labels in by_file.items():
+        if file in missing:
+            continue
         image = (FLYERS / file).read_bytes()
         mime = mimetypes.guess_type(file)[0] or "image/png"
         for run in range(args.runs):
