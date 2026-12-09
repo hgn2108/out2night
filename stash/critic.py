@@ -72,7 +72,7 @@ def verify(event: Event) -> Verdict:
         score("critic_listing_found", 0.0)
         return Verdict(event_id=event.id, status="not_found", checked_at=checked_at)
 
-    conflicts, notes = _compare(event, listing)
+    conflicts = _compare(event, listing)
     # Online eval: how often what was saved matches the official listing.
     score("critic_listing_found", 1.0)
     score("critic_agrees", float(not conflicts), "; ".join(conflicts))
@@ -80,11 +80,29 @@ def verify(event: Event) -> Verdict:
         event_id=event.id,
         status="conflict" if conflicts else "confirmed",
         official_url=listing.official_url or url,
-        diffs=conflicts + notes,
+        diffs=conflicts,
         age_rule=None if listing.age_rule == "not_stated" else listing.age_rule,
         age_quote=listing.age_quote,
+        price_min=listing.price_min,
+        price_max=listing.price_max,
         checked_at=checked_at,
     )
+
+
+def fill_missing(event: Event, result: Verdict) -> list[str]:
+    """Copy the price and age rule from the listing when the flyer left them out."""
+    filled = []
+    if event.age_rule == "not_stated" and result.age_rule:
+        event.age_rule = result.age_rule
+        event.age_evidence_quote = result.age_quote or "stated on the official listing"
+        filled.append(f"age rule ({AGE_LABEL[result.age_rule]})")
+    if event.price_min is None and result.price_min is not None:
+        event.price_min, event.price_max = result.price_min, result.price_max
+        low, high = result.price_min, result.price_max
+        filled.append(f"price (${low:g}" + (f" to ${high:g})" if high and high != low else ")"))
+    if filled:
+        event.intake_notes.append(f"Filled in from the official listing: {' and '.join(filled)}.")
+    return filled
 
 
 @observe(name="critic_search")
@@ -131,9 +149,9 @@ def _read(report: str) -> Listing | None:
     return response.parsed
 
 
-def _compare(event: Event, listing: Listing) -> tuple[list[str], list[str]]:
-    """Return (conflicts, notes). Conflicts contradict the stashed event; notes add to it."""
-    conflicts, notes = [], []
+def _compare(event: Event, listing: Listing) -> list[str]:
+    """Where the listing contradicts the stashed event. Gaps are filled by fill_missing."""
+    conflicts = []
 
     if listing.availability in ("sold_out", "cancelled", "postponed"):
         conflicts.append(f"The listing says it is {listing.availability.replace('_', ' ')}.")
@@ -149,16 +167,12 @@ def _compare(event: Event, listing: Listing) -> tuple[list[str], list[str]]:
         if not (low - 1 <= event.price_min <= high + 1):
             listed = f"${low:g}" if high == low else f"${low:g} to ${high:g}"
             conflicts.append(f"Price: you saved ${event.price_min:g}, the listing says {listed}.")
-    elif listing.price_min is not None:
-        notes.append(f"Price from the listing: ${listing.price_min:g}.")
 
     if listing.age_rule != "not_stated":
         label = AGE_LABEL[listing.age_rule]
-        if event.age_rule == "not_stated":
-            notes.append(f"Age rule from the listing: {label}.")
-        elif event.age_rule != listing.age_rule:
+        if event.age_rule not in ("not_stated", listing.age_rule):
             conflicts.append(f"Age: you saved {AGE_LABEL[event.age_rule]}, the listing says {label}.")
-    return conflicts, notes
+    return conflicts
 
 
 def _parse(value: str | None) -> datetime | None:

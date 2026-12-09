@@ -8,8 +8,8 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from schemas import Event
-from stash import actions, rechecker, store, tastes
-from stash.critic import verify
+from stash import actions, pairings, rechecker, store, tastes
+from stash.critic import fill_missing, verify
 from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
 from tracing import observe
@@ -65,6 +65,12 @@ def list_all(youngest_age: int | None = None, x_user: str = Header("guest")):
     events = store.list_stash(x_user)
     events.sort(key=lambda e: bool(e.start and e.start.date() < today))  # past events last
     return [_card(e, x_user, youngest_age) for e in events]
+
+
+@router.get("/pairings")
+def get_pairings(youngest_age: int | None = None, x_user: str = Header("guest")):
+    """Saved events close enough in time and place to make one night."""
+    return pairings.pairings(store.list_stash(x_user), youngest_age)
 
 
 class ProposeRequest(BaseModel):
@@ -161,10 +167,7 @@ def check(event_id: str, youngest_age: int | None = None, x_user: str = Header("
     result = verify(event)
     event.verify_status = result.status
     event.checked_at = result.checked_at
-    if event.age_rule == "not_stated" and result.age_rule:
-        # The flyer was silent, so take the age rule from the listing.
-        event.age_rule = result.age_rule
-        event.age_evidence_quote = result.age_quote or "stated on the official listing"
+    fill_missing(event, result)   # the flyer was silent, so take it from the listing
     store.save_event(x_user, event)
     return {**_card(event, x_user, youngest_age), "check": result.model_dump(mode="json")}
 

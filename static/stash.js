@@ -105,9 +105,10 @@
   const pending = el("div");
   const list = el("div");
   const inbox = el("div");
+  const nights = el("div");
   const recheck = el("button", "plain recheck", "Re-check my stash");
   recheck.onclick = () => recheckNow(recheck);
-  panel.append(head, sub, who, tasteLine, drop, fileInput, examples, paste, notice, pending, recheck, inbox, list);
+  panel.append(head, sub, who, tasteLine, drop, fileInput, examples, paste, notice, pending, recheck, inbox, nights, list);
   document.body.append(toggle, panel);
 
   // ----- cards -----
@@ -126,7 +127,9 @@
   function price(event) {
     if (event.price_min === null) return "";
     if (event.price_min === 0 && !event.price_max) return "Free";
-    if (event.price_max && event.price_max !== event.price_min) return `$${event.price_min} to $${event.price_max}`;
+    if (event.price_max && event.price_max !== event.price_min) {
+      return `${event.price_min === 0 ? "Free" : "$" + event.price_min} to $${event.price_max}`;
+    }
     return `$${event.price_min}`;
   }
   function isPast(event) {
@@ -191,8 +194,8 @@
       };
       const calendar = el("button", "", "Add to calendar");
       const text = el("button", "", "Text the group");
-      calendar.onclick = () => propose("calendar", event, node);
-      text.onclick = () => propose("group_text", event, node);
+      calendar.onclick = () => propose("calendar", [event.id], node);
+      text.onclick = () => propose("group_text", [event.id], node);
       actions.append(button, calendar, text);
       node.append(actions);
     }
@@ -201,7 +204,7 @@
       const keep = el("button", "primary", "Save it"), drop = el("button", "", "Discard");
       keep.onclick = async () => {
         await api(withAge("/stash/save"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) });
-        dropPending(node); refresh();
+        dropPending(node); refresh(); lookUp(event);
       };
       drop.onclick = () => dropPending(node);
       actions.append(keep, drop);
@@ -213,14 +216,14 @@
 
   // ----- approvals -----
   // The server prepares the action and waits. Nothing is produced until Approve.
-  async function propose(kind, event, node) {
+  async function propose(kind, ids, node) {
     node.querySelector(".approval")?.remove();
     const box = el("div", "approval");
     box.append(el("div", "", "Preparing..."));
     node.append(box);
     let action;
     try {
-      const body = { kind, event_ids: [event.id], youngest_age: youngestAge() ? Number(youngestAge()) : null };
+      const body = { kind, event_ids: ids, youngest_age: youngestAge() ? Number(youngestAge()) : null };
       ({ action } = await api("/stash/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
     } catch (err) { box.replaceChildren(el("div", "", err.message)); return; }
 
@@ -298,9 +301,30 @@
     } catch (err) { tasteLine.textContent = ""; }
   }
 
+  // Saved events close enough in time and place to make one night.
+  async function refreshPairings() {
+    let pairs = [];
+    try { pairs = await api(withAge("/stash/pairings")); } catch (err) { /* optional */ }
+    if (!pairs.length) return nights.replaceChildren();
+    const nodes = pairs.map((p) => {
+      const node = el("div", "card pairing");
+      node.append(el("div", "verdict can_go", `Make a night of it: ${p.night}`), el("div", "", p.line));
+      const row = el("div", "actions");
+      const text = el("button", "", "Text the group about both");
+      const calendar = el("button", "", "Add both to calendar");
+      text.onclick = () => propose("group_text", [p.first, p.then], node);
+      calendar.onclick = () => propose("calendar", [p.first, p.then], node);
+      row.append(text, calendar);
+      node.append(row);
+      return node;
+    });
+    nights.replaceChildren(...nodes);
+  }
+
   async function refresh() {
     refreshInbox();
     refreshProfile();
+    refreshPairings();
     try {
       const items = await api(withAge("/stash"));
       toggle.querySelector(".count").textContent = items.length;
@@ -309,6 +333,19 @@
         : [el("div", "empty", "Nothing saved yet. Share your first flyer above.")]));
       document.dispatchEvent(new CustomEvent("stash:changed", { detail: { user: user(), count: items.length } }));
     } catch (err) { say("error", err.message); }
+  }
+
+  // The flyer left out the price or age rule: search for the official listing and fill it in.
+  function missing(event) { return event.price_min == null || event.age_rule === "not_stated"; }
+  async function lookUp(event) {
+    if (!missing(event) || isPast(event)) return;
+    say("busy", `Looking up the ${event.price_min == null ? "price" : "age rule"} for ${event.title} on the official listing...`);
+    try {
+      const done = await api(withAge(`/stash/${event.id}/check`), { method: "POST" });
+      checks[event.id] = done.check;
+      say("", "");
+    } catch (err) { say("error", err.message); }
+    refresh();
   }
 
   function dropPending(node) {
@@ -326,7 +363,7 @@
       if (item.events) {
         const head = el("div", "quote", `This lists ${item.events.length} events. Save the ones you want.`);
         pending.replaceChildren(head, ...item.events.map((e) => card({ ...e, several: true }, true)));
-      } else if (item.saved) refresh();
+      } else if (item.saved) { refresh(); lookUp(item.event); }
       else pending.replaceChildren(card(item, true));
     } catch (err) { say("error", err.message); }
   }

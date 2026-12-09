@@ -85,4 +85,6 @@ class Verdict(BaseModel):
     diffs: list[str] = Field(default_factory=list)     # "Price: you saved $20, the listing says $25."
     age_rule: AgeRule | None = None        # age rule on the official listing, if it states one
     age_quote: str = ""
+    price_min: float | None = None         # price on the official listing, if it states one
+    price_max: float | None = None
     checked_at: datetime | None = None

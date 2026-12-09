@@ -12,7 +12,7 @@ from datetime import timedelta
 
 from schemas import Event
 from stash import store
-from stash.critic import verify
+from stash.critic import fill_missing, verify
 from stash.verdict import now_nyc
 from tracing import observe, propagate_attributes
 
@@ -79,6 +79,7 @@ def _recheck(user: str, event: Event) -> int:
     was = event.verify_status
     event.verify_status = result.status
     event.checked_at = result.checked_at
+    fill_missing(event, result)
     store.save_event(user, event)
     # Only a listing that disagrees is news. Not finding one is common for small
     # shows and would fill the inbox.
