@@ -65,24 +65,51 @@ def fetch_ticketmaster(query: str, keyword: str, c: Constraints | None) -> list[
 def fetch_open_data(query: str, keyword: str, c: Constraints | None) -> list[dict]:
     dataset = os.environ.get("NYC_EVENTS_DATASET", "tvpp-9vvx")
     date_field = os.environ.get("NYC_EVENTS_DATE_FIELD", "start_date_time")
+    try:
+        rows = _socrata_window(dataset, date_field, keyword, c)
+    except requests.HTTPError as e:
+        # A 400 usually means the date column has another name: look it up once and retry.
+        if e.response is None or e.response.status_code != 400:
+            raise
+        found = _find_date_field(dataset)
+        if not found or found == date_field:
+            raise
+        rows = _socrata_window(dataset, found, keyword, c)
+    for row in rows:
+        row["_dataset"] = dataset            # lets the normalizer link back to the record
+    return rows
+
+
+def _socrata_window(dataset: str, date_field: str, keyword: str, c: Constraints | None) -> list[dict]:
     start, end = _window(c)
     params = {
         "$where": f"{date_field} between '{start:%Y-%m-%dT00:00:00}' and '{end:%Y-%m-%dT23:59:59}'",
+        "$order": date_field,
         "$limit": 200,
     }
     if keyword:
         params["$q"] = keyword
-    params["$order"] = date_field
-    headers = {}
-    if token := os.environ.get("SOCRATA_APP_TOKEN"):
-        headers["X-App-Token"] = token
     resp = requests.get(SOCRATA_URL.format(dataset=dataset), params=params,
-                        headers=headers, timeout=HTTP_TIMEOUT)
+                        headers=_socrata_headers(), timeout=HTTP_TIMEOUT)
     resp.raise_for_status()
-    rows = resp.json()
-    for row in rows:
-        row["_dataset"] = dataset            # lets the normalizer link back to the record
-    return rows
+    return resp.json()
+
+
+def _find_date_field(dataset: str) -> str | None:
+    """The first column of one sample row whose name and value look like a start date."""
+    resp = requests.get(SOCRATA_URL.format(dataset=dataset), params={"$limit": 1},
+                        headers=_socrata_headers(), timeout=HTTP_TIMEOUT)
+    resp.raise_for_status()
+    row = (resp.json() or [{}])[0]
+    dated = [k for k, v in row.items()
+             if "date" in k.lower() and isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v)]
+    starts = [k for k in dated if "start" in k.lower()]
+    return (starts or dated or [None])[0]
+
+
+def _socrata_headers() -> dict:
+    token = os.environ.get("SOCRATA_APP_TOKEN")
+    return {"X-App-Token": token} if token else {}
 
 
 GROUNDING_PROMPT = """Find real events in New York City that match this request: {query}
@@ -109,10 +136,14 @@ def fetch_web_search(query: str, keyword: str, c: Constraints | None) -> list[di
         config=types.GenerateContentConfig(
             tools=[types.Tool(google_search=types.GoogleSearch())],
             temperature=0,
-            thinking_config=types.ThinkingConfig(thinking_budget=512),
+            thinking_config=types.ThinkingConfig(thinking_budget=0),   # fast enough for the 10s limit
         ),
     )
-    return parse_json_array(response.text or "")
+    text = response.text or ""
+    items = parse_json_array(text)
+    if not items and "[" not in text:
+        raise ValueError(f"no JSON list in the reply: {text[:80]!r}")
+    return items
 
 
 def parse_json_array(text: str) -> list[dict]:

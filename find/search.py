@@ -90,11 +90,21 @@ async def _run_source(name: str, query: str, keyword: str, c: Constraints | None
     except asyncio.TimeoutError:
         return [], f"timeout after {SOURCE_TIMEOUT}s"
     except Exception as e:
-        return [], f"error: {type(e).__name__}"
+        return [], f"error: {describe_error(e)}"
 
     events = [ev for ev in (to_event(r) for r in raw) if ev is not None]
     _cache[key] = (time.monotonic(), events)
     return events, f"ok ({len(events)})"
+
+
+def describe_error(e: Exception) -> str:
+    """A short, readable reason: the HTTP status and the API's own message when there is one."""
+    response = getattr(e, "response", None)
+    if response is not None and getattr(response, "status_code", None):
+        body = (response.text or "").replace("\n", " ")
+        return f"HTTP {response.status_code}: {body[:120]}"
+    text = str(e).replace("\n", " ")
+    return f"{type(e).__name__}: {text[:120]}" if text else type(e).__name__
 
 
 def _fixtures() -> list[Event]:

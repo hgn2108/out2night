@@ -2,6 +2,7 @@
 
 import time
 from datetime import datetime
+import requests
 
 from find import normalize, search, sources
 from schemas import Constraints, Member
@@ -100,6 +101,37 @@ def test_parse_json_array_from_code_fence():
     text = 'Here you go:\n```json\n[{"title": "A"}, 3]\n```'
     assert sources.parse_json_array(text) == [{"title": "A"}]
 
+class FakeResponse:
+    def __init__(self, status, payload=None, text=""):
+        self.status_code, self._payload, self.text = status, payload, text
+
+    def json(self):
+        return self._payload
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code}", response=self)
+
+
+def test_open_data_finds_the_date_column_after_a_400(monkeypatch):
+    calls = []
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(params)
+        if params == {"$limit": 1}:
+            return FakeResponse(200, [{"event_name": "x", "startdate": "2026-12-12T10:00:00.000"}])
+        if "start_date_time" in params.get("$where", ""):
+            return FakeResponse(400, text="No such column: start_date_time")
+        return FakeResponse(200, [PERMIT_EVENT])
+    monkeypatch.setattr(sources.requests, "get", fake_get)
+    rows = sources.fetch_open_data("", "", None)
+    assert rows and rows[0]["_dataset"] == "tvpp-9vvx"
+    assert "startdate" in calls[-1]["$where"]
+
+
+def test_error_status_shows_the_api_message():
+    e = requests.HTTPError("400", response=FakeResponse(400, text="No such column: start_date_time"))
+    assert search.describe_error(e) == "HTTP 400: No such column: start_date_time"
+
 
 def _use(monkeypatch, name, fetch):
     monkeypatch.setitem(search.SOURCES, name, (fetch, search.SOURCES[name][1]))
@@ -132,7 +164,7 @@ def test_timeout_and_error_fall_back_to_fixtures(monkeypatch):
     _use(monkeypatch, "nyc_open_data", boom)
     events, status = search.search_with_status("comedy")
     assert status["ticketmaster"].startswith("timeout")
-    assert status["nyc_open_data"] == "error: RuntimeError"
+    assert status["nyc_open_data"] == "error: RuntimeError: down"
     assert "only 0 live" in status["fixtures"]
     assert events and all(e.category == "comedy" for e in events)
 
