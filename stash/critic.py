@@ -1,12 +1,138 @@
 """Check an event against its official listing. Owner: Person B.
 
-Stub: reports every event as unverified. Lane A's guardrail must treat an
-unverified age rule as unsafe for under-21 groups.
+The extractor reads what a flyer says. The critic searches the web for the
+event's own listing and reports where the two disagree.
 """
 
+from datetime import datetime
+from typing import Literal
+
+from google.genai import types
+from pydantic import BaseModel
+
+from llm import MODEL, client
 from schemas import Event, Verdict
+from stash.verdict import AGE_LABEL, now_nyc
+
+# At full reasoning effort the search call runs past a minute. Low effort takes
+# about 15 seconds and finds the same listing.
+TIMEOUT = types.HttpOptions(timeout=60_000)
+SEARCH_EFFORT = types.ThinkingConfig(thinking_level="low")
+READ_EFFORT = types.ThinkingConfig(thinking_level="minimal")
+
+SEARCH_PROMPT = """Find the official listing or ticket page for this event in New York City.
+
+Event: {title}
+Venue: {venue}
+Date: {date}
+
+Report the page's URL and what it says: the date and start time, the ticket or cover price, the age \
+restriction in its exact words, and whether it is sold out, cancelled or postponed. Only use \
+a page that is clearly about this same event on this date. If you cannot find one, say NOT FOUND. \
+Answer in under 120 words."""
+
+
+class Listing(BaseModel):
+    found: bool
+    official_url: str
+    start: str | None
+    price_min: float | None
+    price_max: float | None
+    age_rule: Literal["all_ages", "18_plus", "21_plus", "not_stated"]
+    age_quote: str
+    availability: Literal["on_sale", "sold_out", "cancelled", "postponed", "unknown"]
+
+
+READ_PROMPT = """Below is a report about an event's official listing. Copy its facts into the \
+fields. found is false if the report says no listing was found. Use null or not_stated for \
+anything the report does not state. start is ISO 8601 local time."""
 
 
 def verify(event: Event) -> Verdict:
     """Return whether the event's date, price and age rule match its official listing."""
-    return Verdict(event_id=event.id, status="unverified")
+    checked_at = now_nyc()
+    try:
+        report, url = _search(event)
+        listing = _read(report)
+    except Exception:
+        return Verdict(event_id=event.id, status="unverified", checked_at=checked_at,
+                       diffs=["I couldn't check the listing just now. Try again."])
+    if listing is None or not listing.found:
+        return Verdict(event_id=event.id, status="not_found", checked_at=checked_at)
+
+    conflicts, notes = _compare(event, listing)
+    return Verdict(
+        event_id=event.id,
+        status="conflict" if conflicts else "confirmed",
+        official_url=listing.official_url or url,
+        diffs=conflicts + notes,
+        age_rule=None if listing.age_rule == "not_stated" else listing.age_rule,
+        age_quote=listing.age_quote,
+        checked_at=checked_at,
+    )
+
+
+def _search(event: Event) -> tuple[str, str]:
+    date = f"{event.start:%A %B %d, %Y}" if event.start else event.date_text_raw
+    response = client().models.generate_content(
+        model=MODEL,
+        contents=SEARCH_PROMPT.format(title=event.title, venue=event.venue or event.neighborhood,
+                                      date=date or "unknown"),
+        config=types.GenerateContentConfig(
+            tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0,
+            thinking_config=SEARCH_EFFORT, http_options=TIMEOUT),
+    )
+    url = ""
+    candidate = response.candidates[0] if response.candidates else None
+    chunks = (candidate.grounding_metadata.grounding_chunks or []) \
+        if candidate and candidate.grounding_metadata else []
+    for chunk in chunks:
+        if chunk.web and chunk.web.uri:
+            url = chunk.web.uri
+            break
+    return response.text or "NOT FOUND", url
+
+
+def _read(report: str) -> Listing | None:
+    response = client().models.generate_content(
+        model=MODEL,
+        contents=report,
+        config=types.GenerateContentConfig(
+            system_instruction=READ_PROMPT, response_mime_type="application/json",
+            response_schema=Listing, temperature=0, thinking_config=READ_EFFORT,
+            http_options=TIMEOUT),
+    )
+    return response.parsed
+
+
+def _compare(event: Event, listing: Listing) -> tuple[list[str], list[str]]:
+    """Return (conflicts, notes). Conflicts contradict the stashed event; notes add to it."""
+    conflicts, notes = [], []
+
+    if listing.availability in ("sold_out", "cancelled", "postponed"):
+        conflicts.append(f"The listing says it is {listing.availability.replace('_', ' ')}.")
+
+    listed_start = _parse(listing.start)
+    if event.start and listed_start and event.start.date() != listed_start.date():
+        conflicts.append(f"Date: you saved {event.start:%a %b %d}, the listing says {listed_start:%a %b %d}.")
+
+    if event.price_min is not None and listing.price_min is not None:
+        if abs(event.price_min - listing.price_min) >= 1:
+            conflicts.append(f"Price: you saved ${event.price_min:g}, the listing says ${listing.price_min:g}.")
+    elif listing.price_min is not None:
+        notes.append(f"Price from the listing: ${listing.price_min:g}.")
+
+    if listing.age_rule != "not_stated":
+        label = AGE_LABEL[listing.age_rule]
+        if event.age_rule == "not_stated":
+            notes.append(f"Age rule from the listing: {label}.")
+        elif event.age_rule != listing.age_rule:
+            conflicts.append(f"Age: you saved {AGE_LABEL[event.age_rule]}, the listing says {label}.")
+    return conflicts, notes
+
+
+def _parse(value: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=None) if value else None
+    except ValueError:
+        return None

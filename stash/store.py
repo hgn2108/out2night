@@ -60,6 +60,10 @@ def list_stash(user: str) -> list[Event]:
     return sorted(events, key=lambda e: (e.start is None, e.start or 0, e.title))
 
 
+def get_event(user: str, event_id: str) -> Event | None:
+    return next((e for e in list_stash(user) if e.id == event_id), None)
+
+
 def save_event(user: str, event: Event) -> Event:
     """Add an event to the user's stash, replacing any with the same id."""
     _ensure_seeded(user)

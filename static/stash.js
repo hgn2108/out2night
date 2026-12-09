@@ -3,6 +3,13 @@
 // current user with window.Stash.user() and listen for the "stash:changed" event.
 (function () {
   const AGE_LABEL = { all_ages: "All ages", "18_plus": "18+", "21_plus": "21+" };
+  const CHECK_LABEL = {
+    confirmed: "Matches the official listing",
+    conflict: "Differs from the official listing",
+    not_found: "No official listing found",
+    unverified: "Not checked",
+  };
+  const checks = {};  // event id -> latest critic result, kept for this page visit
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -126,6 +133,33 @@
     if (quote) {
       const from = event.source_name ? ` (${event.source_name})` : "";
       node.append(el("div", "quote", `Read from the ${event.source_type}${from}: "${quote}"`));
+    }
+    if (!isPending && event.verify_status !== "unverified") {
+      const result = checks[event.id];
+      const box = el("div", "check " + event.verify_status);
+      box.append(el("strong", "", CHECK_LABEL[event.verify_status]));
+      (result ? result.diffs : []).forEach((d) => box.append(el("div", "", d)));
+      if (result && result.official_url) {
+        const link = el("a", "", "Open the listing");
+        link.href = result.official_url; link.target = "_blank"; link.rel = "noopener";
+        box.append(link);
+      }
+      node.append(box);
+    }
+    if (!isPending && !isPast(event)) {
+      const actions = el("div", "actions");
+      const again = event.verify_status !== "unverified";
+      const button = el("button", "", again ? "Check again" : "Check the listing");
+      button.onclick = async () => {
+        button.disabled = true; button.textContent = "Checking, about 15 seconds...";
+        try {
+          const done = await api(withAge(`/stash/${event.id}/check`), { method: "POST" });
+          checks[event.id] = done.check;
+        } catch (err) { say("error", err.message); }
+        refresh();
+      };
+      actions.append(button);
+      node.append(actions);
     }
     if (isPending) {
       const actions = el("div", "actions");

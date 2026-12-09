@@ -79,5 +79,7 @@ class Verdict(BaseModel):
     event_id: str
     status: VerifyStatus
     official_url: str = ""
-    diffs: list[str] = Field(default_factory=list)     # "price: flyer says $20, listing says $25"
+    diffs: list[str] = Field(default_factory=list)     # "Price: you saved $20, the listing says $25."
+    age_rule: AgeRule | None = None        # age rule on the official listing, if it states one
+    age_quote: str = ""
     checked_at: datetime | None = None
