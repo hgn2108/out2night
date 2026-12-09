@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from dotenv import load_dotenv
 
@@ -9,10 +10,14 @@ from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from find.constraints import parse_constraints  # noqa: E402
+from find.constraints import NYC, parse_constraints  # noqa: E402
+from find.effort import pick_effort  # noqa: E402
 from find.planner import plan_with_removed  # noqa: E402
+from find.prompts import build_system_prompt, tastes_from  # noqa: E402
+from find.review import review  # noqa: E402
 from find.router import Route, route  # noqa: E402
 from find.search import matches_query, search_with_status  # noqa: E402
+from find.writer import write_reasons  # noqa: E402
 from schemas import Itinerary  # noqa: E402
 from stash import store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
@@ -44,6 +49,9 @@ def chat(req: ChatRequest, x_user: str = Header(store.SEEDED_USER)):
         if "sources" in data:
             steps.append({"name": "search_events", "args": {"query": req.message},
                           "result": data["sources"]})
+        if "effort" in data:
+            steps.append({"name": "write_plans", "args": {"effort": data["effort"]},
+                          "result": {"system_prompt": data["system_prompt"]}})
     except Exception as e:
         if "RESOURCE_EXHAUSTED" in str(e) or "429" in str(e):
             raise HTTPException(
@@ -74,14 +82,24 @@ def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
 
     # search and plan: stash items first, search results fill the gaps.
     c, notes = parse_constraints(message)
-    stash = [e for e in store.list_stash(user) if matches_query(e, message)]
+    saved = store.list_stash(user)
+    stash = [e for e in saved if matches_query(e, message)]
     events, source_status = search_with_status(message, c)
     plans, removed = plan_with_removed(stash + events, c, {e.id for e in stash})
-    return format_reply(plans, removed, notes), {
+    plans, critic_removed, conflict = review(plans, stash + events)
+
+    # Dynamic instructions and dynamic reasoning effort, then Gemini writes the pitches.
+    effort = pick_effort(r.value, c, critic_conflict=conflict)
+    prompt = build_system_prompt(datetime.now(NYC).date(), c, tastes_from(saved))
+    plans = write_reasons(plans, prompt, effort.thinking_budget)
+
+    return format_reply(plans, removed + critic_removed, notes), {
         "sources": source_status,
+        "effort": {"level": effort.level, "thinking_budget": effort.thinking_budget, "why": effort.why},
+        "system_prompt": prompt,
         "constraints": c.model_dump(mode="json"),
         "notes": notes,
-        "removed": removed,
+        "removed": removed + critic_removed,
         "itineraries": [p.model_dump(mode="json") for p in plans],
     }
 
