@@ -5,7 +5,7 @@ import ipaddress
 import re
 import socket
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
@@ -71,8 +71,11 @@ drink minimums, RSVP rules and time-limited prices in price_note.
 
 
 def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
-                  url: str = "", text: str = "") -> Event:
-    """Extract one Event from exactly one of image, url or text."""
+                  url: str = "", text: str = "", today: date | None = None) -> Event:
+    """Extract one Event from exactly one of image, url or text.
+
+    today fixes the date used to resolve "this Friday", so evals give the same answer every day.
+    """
     if sum(bool(x) for x in (image, url, text)) != 1:
         raise IntakeError("Share one thing at a time: a screenshot, a link or some text.")
 
@@ -86,7 +89,7 @@ def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
         parts = [types.Part.from_text(text=text)]
         source_type = "text"
 
-    today = datetime.now(NYC).strftime("%A, %B %d, %Y")
+    today = (today or datetime.now(NYC).date()).strftime("%A, %B %d, %Y")
     response = client().models.generate_content(
         model=MODEL,
         contents=parts,
