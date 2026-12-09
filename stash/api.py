@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from schemas import Event
-from stash import actions, nights, rechecker, store, tastes
+from stash import actions, dedupe, nights, rechecker, store, tastes
 from stash.critic import fill_missing, verify
 from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
@@ -47,16 +47,17 @@ async def share(
         return {"saved": False, "events": [_card(e, x_user, youngest_age) for e in events]}
     event = events[0]
     needs_confirm = event.confidence < CONFIRM_BELOW or event.start is None
+    merged = ""
     if not needs_confirm:
-        store.save_event(x_user, event)
-    return {**_card(event, x_user, youngest_age), "saved": not needs_confirm}
+        event, merged = dedupe.save(x_user, event)
+    return {**_card(event, x_user, youngest_age), "saved": not needs_confirm, "merged": merged}
 
 
 @router.post("/save")
 def save(event: Event, youngest_age: int | None = None, x_user: str = Header("guest")):
     """Save an event the user has confirmed or corrected."""
-    store.save_event(x_user, event)
-    return {**_card(event, x_user, youngest_age), "saved": True}
+    event, merged = dedupe.save(x_user, event)
+    return {**_card(event, x_user, youngest_age), "saved": True, "merged": merged}
 
 
 @router.get("")

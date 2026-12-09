@@ -214,8 +214,9 @@
       const actions = el("div", "actions");
       const keep = el("button", "primary", "Save it"), drop = el("button", "", "Discard");
       keep.onclick = async () => {
-        await api(withAge("/stash/save"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) });
-        dropPending(node); refresh(); lookUp(event);
+        const r = await api(withAge("/stash/save"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) });
+        dropPending(node); refresh();
+        if (r.merged) say("", r.merged); else lookUp(event);
       };
       drop.onclick = () => dropPending(node);
       actions.append(keep, drop);
@@ -400,7 +401,8 @@
       if (item.events) {
         const head = el("div", "quote", `This lists ${item.events.length} events. Save the ones you want.`);
         pending.replaceChildren(head, ...item.events.map((e) => card({ ...e, several: true }, true)));
-      } else if (item.saved) { refresh(); lookUp(item.event); }
+      } else if (item.saved && item.merged) { say("", item.merged); refresh(); }
+      else if (item.saved) { refresh(); lookUp(item.event); }
       else pending.replaceChildren(card(item, true));
     } catch (err) { say("error", err.message); }
   }

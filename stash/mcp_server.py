@@ -12,7 +12,7 @@ left out on purpose: they need the approval step in the web app.
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from stash import nights, store, tastes
+from stash import dedupe, nights, store, tastes
 from stash.critic import fill_missing, verify
 from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
@@ -76,8 +76,8 @@ def add_to_stash(handle: str, link_or_caption: str, youngest_age: int | None = N
         if event.start is None:
             unsaved.append(_summary(event, handle, youngest_age))
             continue
-        store.save_event(handle, event)
-        saved.append(_summary(event, handle, youngest_age))
+        event, merged = dedupe.save(handle, event)
+        saved.append(_summary(event, handle, youngest_age) | ({"merged": merged} if merged else {}))
     return {"saved": saved, "not_saved_no_date": unsaved}
 
 

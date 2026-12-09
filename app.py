@@ -24,7 +24,7 @@ from find.router import Route, route  # noqa: E402
 from find.search import matches_query, search_with_status  # noqa: E402
 from find.writer import write_reasons  # noqa: E402
 from schemas import Itinerary  # noqa: E402
-from stash import store  # noqa: E402
+from stash import dedupe, store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
 from stash.api import router as stash_router  # noqa: E402
 from stash.mcp_server import server as mcp_server  # noqa: E402
@@ -103,7 +103,9 @@ def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
             event = extract_event(url=url) if url else extract_event(text=message)
         except IntakeError as e:
             return str(e), {}
-        store.save_event(user, event)
+        event, merged = dedupe.save(user, event)
+        if merged:
+            return f"Already in your stash: {event.title}. {merged}", {"events": [event.model_dump(mode="json")]}
         return f"Saved to your stash: {event.title}", {"events": [event.model_dump(mode="json")]}
 
     if r is Route.STASH_QUESTION:
