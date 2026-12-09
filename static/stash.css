@@ -94,3 +94,8 @@
 #stash .card.pairing ol.steps { margin: .4rem 0; padding-left: 1.2rem; }
 #stash .card.pairing ol.steps li { margin: .15rem 0; }
 #stash .card.pairing a { font-size: .85rem; }
+#stash .crew { margin: -.4rem 0 1rem; }
+#stash .crew label { display: block; font-size: .8rem; margin-bottom: .2rem; }
+#stash .crew textarea { width: 100%; font: inherit; font-size: .85rem; }
+#stash .card.pairing ul.trips { margin: .4rem 0; padding-left: 1.1rem; font-size: .82rem; color: #3d5266; }
+#stash .card.pairing ul.trips li.far span { color: #a3460a; }

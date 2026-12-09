@@ -5,7 +5,7 @@ import os
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from schemas import Event
 from stash import actions, nights, rechecker, store, tastes
@@ -71,9 +71,10 @@ def list_all(youngest_age: int | None = None, x_user: str = Header("guest")):
 def get_nights(youngest_age: int | None = None, budget: float | None = None,
                x_user: str = Header("guest")):
     """A plan for each upcoming saved event or pair: food or drinks nearby, then the event."""
+    saved = tastes.profile(x_user)
     if budget is None:
-        budget = tastes.profile(x_user).get("budget")
-    return nights.plans(store.list_stash(x_user), youngest_age, budget)
+        budget = saved.get("budget")
+    return nights.plans(store.list_stash(x_user), youngest_age, budget, friends=saved["friends"])
 
 
 class ProposeRequest(BaseModel):
@@ -119,9 +120,15 @@ def _record_decision(action: dict, decision: str) -> dict:
     return {"action_id": action["id"], "kind": action["kind"], "decision": decision}
 
 
+class Friend(BaseModel):
+    name: str = Field("", max_length=40)
+    start: str = Field("", max_length=120)   # neighborhood or address they leave from
+
+
 class Settings(BaseModel):
     youngest_age: int | None = None
     budget: float | None = None
+    friends: list[Friend] | None = Field(None, max_length=8)
 
 
 @router.get("/profile")

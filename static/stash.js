@@ -64,6 +64,17 @@
   who.append(nameBox, ageBox);
   const tasteLine = el("p", "tastes");
 
+  // Who's coming and where from, one per line ("Ana: Astoria"). Plans show each trip.
+  const crew = el("div", "crew");
+  const crewInput = el("textarea");
+  crewInput.rows = 2;
+  crewInput.placeholder = "Ana: Astoria\nBen: 110th and Broadway";
+  crew.append(el("label", "", "Who's coming and where from (optional)"), crewInput);
+  const parseCrew = () => crewInput.value.split("\n").map((line) => {
+    const [name, ...rest] = line.split(":");
+    return rest.length ? { name: name.trim(), start: rest.join(":").trim() } : { name: "", start: line.trim() };
+  }).filter((f) => f.start).slice(0, 8);
+
   const drop = el("div", "drop");
   drop.append(el("strong", "", "Drop a screenshot or flyer"), el("span", "", "or click to choose, or paste an image"));
   const fileInput = el("input");
@@ -108,7 +119,7 @@
   const nights = el("div");
   const recheck = el("button", "plain recheck", "Re-check my stash");
   recheck.onclick = () => recheckNow(recheck);
-  panel.append(head, sub, who, tasteLine, drop, fileInput, examples, paste, notice, pending, recheck, inbox, nights, list);
+  panel.append(head, sub, who, crew, tasteLine, drop, fileInput, examples, paste, notice, pending, recheck, inbox, nights, list);
   document.body.append(toggle, panel);
 
   // ----- cards -----
@@ -297,6 +308,9 @@
         localStorage.setItem("o2n_youngest", p.youngest_age);
         ageInput.value = p.youngest_age;
       }
+      if (document.activeElement !== crewInput) {
+        crewInput.value = (p.friends || []).map((f) => (f.name ? `${f.name}: ${f.start}` : f.start)).join("\n");
+      }
       tasteLine.textContent = p.tastes.length ? `You tend to save: ${p.tastes.join(", ")}` : "";
     } catch (err) { tasteLine.textContent = ""; }
   }
@@ -316,6 +330,17 @@
       let cost = "About $" + Math.round(p.cost_per_person) + " per person";
       if (!p.cost_complete) cost += ", plus tickets whose price isn't stated";
       node.append(el("div", "note", cost + (p.stop ? ". Food: " + p.stop.cost_note + "." : ".")));
+      if (p.travel && p.travel.length) {
+        const trips = el("ul", "trips");
+        p.travel.forEach((t) => {
+          const leg = (r) => (r ? `${r.minutes} min${r.lines.length ? " (" + r.lines.join(", ") + ")" : ""}` : "no route");
+          const li = el("li", t.flags.length ? "far" : "",
+            `${t.name}, from ${t.start}: ${leg(t.there)} there, ${leg(t.home)} home`);
+          if (t.flags.length) li.append(el("span", "", ` · ${t.flags.join("; ")}`));
+          trips.append(li);
+        });
+        node.append(trips);
+      }
       if (p.stop && p.stop.maps_url) {
         const link = el("a", "", p.stop.name + " on Google Maps");
         link.href = p.stop.maps_url; link.target = "_blank"; link.rel = "noopener";
@@ -420,6 +445,14 @@
       await api("/stash/profile", { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ youngest_age: Number.isNaN(age) ? null : age }) });
     } catch (err) { /* the local copy still works */ }
+    refresh();
+  };
+
+  crewInput.onchange = async () => {
+    try {
+      await api("/stash/profile", { method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ friends: parseCrew() }) });
+    } catch (err) { say("error", err.message); }
     refresh();
   };
 

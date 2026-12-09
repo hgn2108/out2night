@@ -8,7 +8,8 @@ pair up (stash/pairings.py) become one plan with the stop before the first.
 
 Places come from Google Maps, searched inside a circle around the venue.
 Dinner cost per person uses the Project 1 estimate_total_cost tool, which adds
-NYC tax and tip.
+NYC tax and tip. When the user has listed friends and where they are coming
+from, each plan also has everyone's transit time there and home (stash/travel.py).
 """
 
 import math
@@ -19,6 +20,7 @@ from datetime import datetime, timedelta
 import requests
 
 from schemas import Event
+from stash import travel
 from stash.checks import PLACES_URL, in_nyc
 from stash.pairings import _km, _place, _query, _time, pairings, walk_minutes
 from stash.verdict import MIN_AGE, now_nyc
@@ -38,7 +40,7 @@ FIELDS = ",".join(["places.displayName", "places.formattedAddress", "places.rati
 
 @observe(name="night_plans")
 def plans(events: list[Event], youngest_age: int | None = None, budget: float | None = None,
-          now: datetime | None = None) -> list[dict]:
+          now: datetime | None = None, friends: list[dict] | None = None) -> list[dict]:
     """One plan per upcoming saved event or pair of events, soonest first."""
     now = now or now_nyc()
     upcoming = [e for e in events if e.start and now <= e.start <= now + HORIZON and in_nyc(e)
@@ -55,10 +57,11 @@ def plans(events: list[Event], youngest_age: int | None = None, budget: float | 
     nights.sort(key=lambda n: n[0].start)
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        return list(pool.map(lambda n: _plan(n, youngest_age, budget), nights))
+        return list(pool.map(lambda n: _plan(n, youngest_age, budget, friends or []), nights))
 
 
-def _plan(night: list[Event], youngest_age: int | None, budget: float | None) -> dict:
+def _plan(night: list[Event], youngest_age: int | None, budget: float | None,
+          friends: list[dict]) -> dict:
     first, last = night[0], night[-1]
     event_cost = sum(e.price_min or 0 for e in night)
     stop = food_stop(first, youngest_age, None if budget is None else budget - event_cost)
@@ -76,6 +79,15 @@ def _plan(night: list[Event], youngest_age: int | None, budget: float | None) ->
     if stop and stop["after"]:
         steps.append(_stop_line(stop, f"from {last.venue or 'the venue'}"))
     known = [e.price_min for e in night if e.price_min is not None]
+    before, after = stop and not stop["after"], stop and stop["after"]
+    trips = travel.for_plan(
+        friends,
+        meet_at=stop["address"] if before else _query(first),
+        meet_time=datetime.fromisoformat(stop["start"]) if before else first.start,
+        leave_from=stop["address"] if after else _query(last),
+        leave_time=(datetime.fromisoformat(stop["start"]) + timedelta(minutes=75)) if after
+        else last.start + travel.NIGHT_LENGTH,
+    ) if friends else []
     cost = (stop["cost_per_person"] if stop else 0) + sum(known)
     return {
         "night": f"{first.start:%a %b} {first.start.day}",
@@ -84,6 +96,7 @@ def _plan(night: list[Event], youngest_age: int | None, budget: float | None) ->
         "steps": steps,
         "cost_per_person": round(cost, 2),
         "cost_complete": len(known) == len(night),
+        "travel": trips,
     }
 
 

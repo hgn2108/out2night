@@ -3,8 +3,8 @@
 Tastes are counted from the category and vibe tags of everything in the stash.
 An event the user went on to text the group about or add to their calendar
 counts three times, since acting on a save says more than saving. The result
-is stored on the user's Firestore document with the youngest age and budget
-they last used, so a new session or device starts where they left off, and
+is stored on the user's Firestore document with the youngest age, budget and
+friends they last set, so a new session or device starts where they left off, and
 the planner can read it through profile().
 """
 
@@ -34,6 +34,7 @@ def profile(user: str) -> dict:
     return {
         "youngest_age": saved.get("youngest_age"),
         "budget": saved.get("budget"),
+        "friends": saved.get("friends", []),
         "tastes": tastes,
         "saved": len(events),
         "acted_on": len(acted & {e.id for e in events}),
@@ -47,5 +48,6 @@ def remember_action(user: str, event_ids: list[str]) -> None:
 
 
 def remember_settings(user: str, settings: dict) -> None:
-    """Keep the youngest age and budget the user set. Only the given keys change."""
-    store.update_profile(user, {k: settings[k] for k in ("youngest_age", "budget") if k in settings})
+    """Keep the youngest age, budget and friends the user set. Only the given keys change."""
+    keys = ("youngest_age", "budget", "friends")
+    store.update_profile(user, {k: settings[k] for k in keys if k in settings})

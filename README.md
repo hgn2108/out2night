@@ -37,6 +37,7 @@ TODO (Person A): steps and what you should see.
 4. Click **Add to calendar**, read the calendar file shown, then **Approve**. An `out-tonight.ics` file downloads and opens in any calendar app.
 5. Scroll to **Make a night of it**. Each upcoming saved event the group can get into has a plan: a well-rated restaurant or bar within a short walk of the venue that is open at that hour, then the event, with a cost per person. With **Youngest age** `20` there are no bars and no 21+ events; set it to `21` and the late parties get drinks first instead of dinner. Two saved events that start 1.5 to 5 hours apart within a 20-minute walk become one plan.
 6. On a plan, click **Text the group the plan**. The message waiting for approval names the dinner spot and the event in order.
+7. In **Who's coming and where from**, enter one friend per line, for example `Ana: Astoria`, `Ben: Upper West Side`, `Cy: Bay Ridge`, then click outside the box. Each plan now lists everyone's subway or bus time there and home, with the lines to take. A trip over an hour, or a late ride home with no good transit, is flagged (Cy from Bay Ridge to Native Harlem is about 80 minutes).
 
 ## Concepts and where they live
 
@@ -47,7 +48,7 @@ TODO (Person A): steps and what you should see.
 | Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
 | Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
-| Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle), `stash/tastes.py` (what you tend to save, weighted toward events you acted on, plus your youngest age and budget; `GET /stash/profile`) |
+| Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle), `stash/tastes.py` (what you tend to save, weighted toward events you acted on, plus your youngest age, budget and friends' starting areas; `GET /stash/profile`) |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
 | Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
 | Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
@@ -59,7 +60,7 @@ TODO (Person A): steps and what you should see.
 |---|---|---|
 | `schemas.py` | Shared models: Event, Constraints, Itinerary, Verdict | both |
 | `find/` | Event search, fan-out, planner, guardrail | Person A |
-| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals, night plans around saved events | Person B |
+| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals, night plans around saved events, travel times for each friend | Person B |
 | `evals/` | Offline evals | both |
 | `tracing.py` | Langfuse tracing | Person B |
 | `fixtures/` | Sample events, stash items and flyers for building and evals | both |
