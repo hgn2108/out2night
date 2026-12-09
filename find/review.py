@@ -11,16 +11,53 @@ When the listing disagrees with us:
 - on the date, the age rule, or a sold-out or cancelled listing: the plan is
   removed, with the differences as the reason.
 Any disagreement raises reasoning effort for the rest of the run.
+
+complete() runs before planning: search results often leave out the price or
+the age rule, and an event without them can't pass the budget or age checks.
+The critic looks up the official listing and fills in what it states. Its
+verdicts are kept, so review() doesn't search for the same event twice.
 """
 
 import contextvars
 from concurrent.futures import ThreadPoolExecutor, wait
 
-from schemas import Event, Itinerary
-from stash.critic import verify
+from schemas import Constraints, Event, Itinerary
+from stash.critic import fill_missing, verify
 from tracing import observe
 
 CRITIC_BUDGET = 20        # seconds for all the checks together
+MAX_TO_COMPLETE = 8       # listing lookups before planning, at most
+
+_verdicts: dict[str, object] = {}     # event id -> verdict, for this process
+
+
+@observe(name="complete_events")
+def complete(events: list[Event], c: Constraints) -> list[str]:
+    """Fill in missing prices and age rules from official listings. Returns one note per event filled."""
+    def needs(e: Event) -> bool:
+        if e.source_name == "fixture" or e.source_type != "search" or e.start is None:
+            return False
+        if c.window_start and not (c.window_start <= e.start <= (c.window_end or e.start)):
+            return False
+        if c.borough and e.borough and e.borough != c.borough:
+            return False
+        missing_price = c.budget_per_person is not None and e.price_min is None
+        missing_age = e.age_rule == "not_stated" and (c.youngest_age or 18) < 21
+        return missing_price or missing_age
+
+    _verdicts.clear()                     # only this request's checks are reused
+    todo = [e for e in events if needs(e)][:MAX_TO_COMPLETE]
+    verdicts = _verify_all(todo)
+    notes = []
+    for e in todo:
+        verdict = verdicts.get(e.id)
+        if verdict is None or verdict.status not in ("confirmed", "conflict"):
+            continue
+        _verdicts[e.id] = verdict
+        if filled := fill_missing(e, verdict):
+            e.price_note = e.price_note or "price from the official listing"
+            notes.append(f"{e.title}: {' and '.join(filled)} from the official listing")
+    return notes
 
 
 @observe(name="critic_review")
@@ -35,7 +72,8 @@ def review(plans: list[Itinerary], events: list[Event], budget: float | None = N
             if stop.kind == "event" and event is not None and event.source_name != "fixture":
                 to_check[event.id] = event          # sample events have no real listing
 
-    verdicts = _verify_all(list(to_check.values()))
+    known = {i: _verdicts[i] for i in to_check if i in _verdicts}   # already checked in complete()
+    verdicts = {**known, **_verify_all([e for i, e in to_check.items() if i not in known])}
 
     kept, removed, conflict = [], [], False
     for plan in plans:

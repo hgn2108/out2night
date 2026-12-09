@@ -19,7 +19,7 @@ from find.constraints import NYC, parse_constraints  # noqa: E402
 from find.effort import pick_effort  # noqa: E402
 from find.planner import plan_with_removed  # noqa: E402
 from find.prompts import build_system_prompt, tastes_from  # noqa: E402
-from find.review import review  # noqa: E402
+from find.review import complete, review  # noqa: E402
 from find.router import Route, route  # noqa: E402
 from find.search import matches_query, search_with_status  # noqa: E402
 from find.writer import write_reasons  # noqa: E402
@@ -119,6 +119,7 @@ def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
     saved = store.list_stash(user)
     stash = [e for e in saved if matches_query(e, message)]
     events, source_status = search_with_status(message, c)
+    notes += complete(events, c)
     plans, removed = plan_with_removed(stash + events, c, {e.id for e in stash})
     plans, critic_removed, conflict = review(plans, stash + events, c.budget_per_person)
 

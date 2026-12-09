@@ -147,3 +147,25 @@ def test_night_request_starts_in_the_evening(monkeypatch):
     assert c.window_start == datetime(2026, 12, 12, 17, 0)
     day, _ = constraints.parse_constraints("something fun saturday under $40 each", date(2026, 12, 9))
     assert day.window_start == datetime(2026, 12, 12, 0, 0)
+
+
+def test_complete_fills_missing_price_and_review_reuses_the_check(monkeypatch):
+    calls = []
+    def listing(e):
+        calls.append(e.id)
+        return Verdict(event_id=e.id, status="confirmed", price_min=18.0, price_max=18.0)
+    monkeypatch.setattr(review, "verify", listing)
+    no_price = _event(1).model_copy(update={"price_min": None, "price_max": None})
+    priced = _event(2)
+    notes = review.complete([no_price, priced], GROUP)
+    assert no_price.price_min == 18.0 and "price" in notes[0]
+    assert calls == ["ev1"]                            # the priced event wasn't looked up
+    review.review(_plans_for([no_price]), [no_price])
+    assert calls == ["ev1"]                            # review reused the verdict
+
+
+def test_complete_skips_events_outside_the_window(monkeypatch):
+    calls = []
+    monkeypatch.setattr(review, "verify", lambda e: calls.append(e.id))
+    late = _event(1).model_copy(update={"price_min": None, "start": datetime(2026, 12, 20, 21)})
+    assert review.complete([late], GROUP) == [] and calls == []

@@ -38,9 +38,10 @@ def main(query: str) -> None:
         print(f"{name:14} ok in {time.monotonic() - t:.1f}s: {len(raw)} raw rows, {len(events)} events")
         if raw and not events:
             print(f"{'':14} first raw row (nothing could be read from it): {str(raw[0])[:300]}")
-        for ev in events[:3]:
-            print(f"{'':14} - {ev.start:%a %b %d %-I:%M%p}  {ev.title[:60]}  [{ev.age_rule}]  {ev.source_url[:70]}")
-        print()
+        for ev in events[:12]:
+            price = "?" if ev.price_min is None else f"${ev.price_min:g}"
+            print(f"{'':14} - {ev.start:%a %b %d %-I:%M%p}  {ev.title[:50]}  [{ev.age_rule}]  "
+                  f"{ev.borough or 'no borough'}  {price}  {ev.category or 'no category'}")
 
 
 if __name__ == "__main__":

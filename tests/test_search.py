@@ -157,6 +157,33 @@ def test_open_data_finds_the_date_column_after_a_400(monkeypatch):
     rows = sources.fetch_open_data("", "", None)
     assert rows and rows[0]["_dataset"] == "tvpp-9vvx"
     assert "startdate" in calls[-1]["$where"]
+def test_web_search_runs_three_wordings_and_merges(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = []
+    def fake_ground(query, start, end):
+        seen.append(query)
+        if "cheap" in query:
+            raise RuntimeError("one wording failed")
+        return [{"title": query, "url": "https://example.org/x"}]
+    monkeypatch.setattr(sources, "_ground", fake_ground)
+    c = Constraints(members=[Member(age=21)], budget_per_person=30, borough="Brooklyn",
+                    window_start=datetime(2030, 12, 13), window_end=datetime(2030, 12, 14, 4))
+    items = sources.fetch_web_search("21+ comedy in Brooklyn under $30 this Friday", "comedy", c)
+    assert len(seen) == 3 and seen[0].startswith("21+ comedy")
+    assert any("comedy events in Brooklyn, New York City" in q for q in seen)
+    assert len(items) == 2                             # the failed wording is skipped
+
+
+def test_web_search_reports_error_when_every_wording_fails(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    def boom(query, start, end):
+        raise RuntimeError("down")
+    monkeypatch.setattr(sources, "_ground", boom)
+    try:
+        sources.fetch_web_search("comedy", "comedy", None)
+        raise AssertionError("expected an error")
+    except RuntimeError as e:
+        assert str(e) == "down"
 
 
 def test_error_status_shows_the_api_message():

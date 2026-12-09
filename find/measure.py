@@ -54,7 +54,10 @@ def main(prompts: list[str]) -> None:
         print(f"{prompt!r}")
         print(f"  {seconds:.1f}s, {len(plans)} plans, {usage['calls']} Gemini calls, "
               f"tokens: {usage['input']} in, {usage['output']} out, {usage['thinking']} thinking")
-        print(f"  sources: {data.get('sources')}\n")
+        print(f"  sources: {data.get('sources')}")
+        for line in data.get("removed", [])[:12]:
+            print(f"  removed: {line}")
+        print()
 
 
 if __name__ == "__main__":

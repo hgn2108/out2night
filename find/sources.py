@@ -10,8 +10,10 @@ fan-out in find/search.py turns failures and timeouts into fixture fallbacks.
                   plaza events), which is kept current. The NYC Parks Events
                   Listing (fudw-fgrp) stopped updating in 2021.
 - web_search:     Gemini with Google Search grounding, asked for JSON
+                  (three wordings of the request run at the same time)
 """
 
+import contextvars
 import json
 import os
 import re
@@ -123,14 +125,55 @@ stated), price_note, age_rule ("21_plus", "18_plus", "all_ages" or "not_stated")
 age_evidence_quote (the exact words that state the age rule, or ""),
 category, url (the event's own page), evidence (the line the date was read from).
 
-Only include events whose page you actually found. Use "not_stated" unless the page
-states an age rule in words."""
+Only include events whose page you actually found. Prefer events whose page lists a
+ticket price, and always fill in the price when it does. Use "not_stated" unless the
+page states an age rule in words."""
 
 
 def fetch_web_search(query: str, keyword: str, c: Constraints | None) -> list[dict]:
+    """Three grounded searches at once, worded differently, so a narrow request still finds enough."""
     if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_GENAI_USE_VERTEXAI")):
         raise SourceSkipped("no Gemini key")
     start, end = _window(c)
+    queries = search_queries(query, keyword, c, start)
+    with ThreadPoolExecutor(max_workers=len(queries)) as pool:
+        outcomes = list(pool.map(
+            lambda q: contextvars.copy_context().run(_try_ground, q, start, end), queries))
+    items = [i for found, _ in outcomes for i in found]
+    errors = [e for _, e in outcomes if e is not None]
+    if not items and errors:
+        raise errors[0]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        urls = list(pool.map(resolve_redirect, [str(i.get("url") or "") for i in items]))
+    for item, url in zip(items, urls):
+        item["url"] = url
+    return items
+
+
+def search_queries(query: str, keyword: str, c: Constraints | None, start: datetime) -> list[str]:
+    """The request as typed, plus two plainer wordings that search engines match more easily."""
+    what = keyword or "fun things to do"
+    where = (c.neighborhood or c.borough) if c else ""
+    where = f"{where}, New York City" if where else "New York City"
+    day = f"{start:%A %B %-d %Y}"
+    queries = [query, f"{what} events in {where} on {day} with ticket prices"]
+    if c and c.budget_per_person == 0:
+        queries.append(f"free {what} in {where} {day}")
+    elif c and c.budget_per_person:
+        queries.append(f"cheap {what} tickets under ${c.budget_per_person:.0f} in {where} {day}")
+    else:
+        queries.append(f"best {what} in {where} this week")
+    return queries
+
+
+def _try_ground(query: str, start: datetime, end: datetime) -> tuple[list[dict], Exception | None]:
+    try:
+        return _ground(query, start, end), None
+    except Exception as e:                       # one wording failing doesn't sink the others
+        return [], e
+
+
+def _ground(query: str, start: datetime, end: datetime) -> list[dict]:
     response = client().models.generate_content(
         model=MODEL,
         contents=GROUNDING_PROMPT.format(query=query, start=start, end=end),
@@ -144,11 +187,9 @@ def fetch_web_search(query: str, keyword: str, c: Constraints | None) -> list[di
     items = parse_json_array(text)
     if not items and "[" not in text:
         raise ValueError(f"no JSON list in the reply: {text[:80]!r}")
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        urls = list(pool.map(resolve_redirect, [str(i.get("url") or "") for i in items]))
-    for item, url in zip(items, urls):
-        item["url"] = url
     return items
+
+
 
 
 GROUNDING_REDIRECT = "vertexaisearch.cloud.google.com/grounding-api-redirect"
