@@ -158,7 +158,11 @@
         } catch (err) { say("error", err.message); }
         refresh();
       };
-      actions.append(button);
+      const calendar = el("button", "", "Add to calendar");
+      const text = el("button", "", "Text the group");
+      calendar.onclick = () => propose("calendar", event, node);
+      text.onclick = () => propose("group_text", event, node);
+      actions.append(button, calendar, text);
       node.append(actions);
     }
     if (isPending) {
@@ -173,6 +177,43 @@
       node.append(el("div", "quote", "I'm not sure I read this right. Check it before saving."), actions);
     }
     return node;
+  }
+
+  // ----- approvals -----
+  // The server prepares the action and waits. Nothing is produced until Approve.
+  async function propose(kind, event, node) {
+    node.querySelector(".approval")?.remove();
+    const box = el("div", "approval");
+    box.append(el("div", "", "Preparing..."));
+    node.append(box);
+    let action;
+    try {
+      const body = { kind, event_ids: [event.id], youngest_age: youngestAge() ? Number(youngestAge()) : null };
+      ({ action } = await api("/stash/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    } catch (err) { box.replaceChildren(el("div", "", err.message)); return; }
+
+    const approve = el("button", "primary", "Approve"), cancel = el("button", "", "Cancel");
+    const row = el("div", "actions");
+    row.append(approve, cancel);
+    box.replaceChildren(el("strong", "", "Waiting for your approval: " + action.summary), el("pre", "", action.payload), row);
+
+    cancel.onclick = async () => {
+      await api(`/stash/actions/${action.id}/reject`, { method: "POST" });
+      box.replaceChildren(el("div", "", "Cancelled. Nothing was created."));
+    };
+    approve.onclick = async () => {
+      const done = (await api(`/stash/actions/${action.id}/approve`, { method: "POST" })).action;
+      if (done.kind === "calendar") {
+        const link = el("a");
+        link.href = URL.createObjectURL(new Blob([done.payload], { type: "text/calendar" }));
+        link.download = done.filename;
+        link.click();
+        box.replaceChildren(el("div", "", "Approved. The calendar file was downloaded."));
+      } else {
+        await navigator.clipboard.writeText(done.payload).catch(() => {});
+        box.replaceChildren(el("div", "", "Approved. The message is copied, paste it in your chat."), el("pre", "", done.payload));
+      }
+    };
   }
 
   // ----- actions -----

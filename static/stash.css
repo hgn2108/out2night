@@ -73,3 +73,7 @@
 #stash .check.not_found { background: #f1f3f5; }
 #stash .check a { color: #0D3B66; }
 #stash button:disabled { opacity: .6; cursor: default; }
+#stash .actions { flex-wrap: wrap; }
+#stash .actions button { font-size: .85rem; padding: .4rem .6rem; }
+#stash .approval { margin-top: .6rem; padding: .6rem; border: 1px solid #d39b1a; border-radius: 8px; background: #fffaf0; font-size: .88rem; }
+#stash .approval pre { white-space: pre-wrap; word-break: break-word; max-height: 9rem; overflow: auto; margin: .4rem 0; padding: .5rem; background: white; border: 1px solid #ecd9a8; border-radius: 6px; font-size: .78rem; }

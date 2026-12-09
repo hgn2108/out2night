@@ -2,8 +2,10 @@
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
+from pydantic import BaseModel
+
 from schemas import Event
-from stash import store
+from stash import actions, store
 from stash.critic import verify
 from stash.intake import IntakeError, extract_event
 from stash.verdict import now_nyc, verdict
@@ -55,6 +57,37 @@ def list_all(youngest_age: int | None = None, x_user: str = Header("guest")):
     events = store.list_stash(x_user)
     events.sort(key=lambda e: bool(e.start and e.start.date() < today))  # past events last
     return [_card(e, x_user, youngest_age) for e in events]
+
+
+class ProposeRequest(BaseModel):
+    kind: actions.ActionKind
+    event_ids: list[str]
+    youngest_age: int | None = None
+
+
+@router.post("/actions")
+def propose_action(req: ProposeRequest, x_user: str = Header("guest")):
+    """Prepare a calendar file or group text and wait for approval. Nothing runs yet."""
+    events = [e for e in store.list_stash(x_user) if e.id in req.event_ids]
+    try:
+        action = actions.propose(req.kind, events, req.youngest_age)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    store.save_action(x_user, action.id, action.model_dump())
+    return {"status": "awaiting_approval", "action": action.model_dump()}
+
+
+@router.post("/actions/{action_id}/{decision}")
+def resolve_action(action_id: str, decision: str, x_user: str = Header("guest")):
+    """Approve or reject a proposed action. Approving releases its payload."""
+    if decision not in ("approve", "reject"):
+        raise HTTPException(status_code=404, detail="Use approve or reject.")
+    action = store.pop_action(x_user, action_id)
+    if action is None:
+        raise HTTPException(status_code=404, detail="That action is no longer waiting.")
+    if decision == "reject":
+        return {"status": "rejected", "action_id": action_id}
+    return {"status": "approved", "action": action}
 
 
 @router.post("/{event_id}/check")

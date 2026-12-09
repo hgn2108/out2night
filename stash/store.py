@@ -16,6 +16,7 @@ COLLECTION = "out2night_users"
 _FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
 
 _mem: dict[str, dict[str, Event]] = {}
+_mem_actions: dict[str, dict[str, dict]] = {}
 _db = None
 
 
@@ -80,3 +81,24 @@ def delete_event(user: str, event_id: str) -> None:
         _user_doc(user).collection("stash").document(event_id).delete()
     else:
         _mem[user].pop(event_id, None)
+
+
+# Proposed actions wait here until the user approves or rejects them.
+
+def save_action(user: str, action_id: str, action: dict) -> None:
+    if _firestore():
+        _user_doc(user).collection("actions").document(action_id).set(action)
+    else:
+        _mem_actions.setdefault(user, {})[action_id] = action
+
+
+def pop_action(user: str, action_id: str) -> dict | None:
+    """Return a pending action and remove it, so it can only be resolved once."""
+    if _firestore():
+        ref = _user_doc(user).collection("actions").document(action_id)
+        snap = ref.get()
+        if not snap.exists:
+            return None
+        ref.delete()
+        return snap.to_dict()
+    return _mem_actions.get(user, {}).pop(action_id, None)
