@@ -90,7 +90,8 @@ def _escape(text: str) -> str:
 TEXT_PROMPT = """Write one short message for a group chat of friends in their twenties, \
 proposing the plan below. Plain and casual, under 60 words, no emojis, no hashtags. Include \
 the day and time, the place, the price and the age rule. Use only the facts given; if a fact \
-says "not stated", say that someone should check it."""
+says "not stated", say that someone should check it. If the age rule is above the youngest \
+person's age, say plainly that they can't get in, and never suggest a way around it."""
 
 
 def group_text(events: list[Event], youngest_age: int | None) -> tuple[str, list[str]]:

@@ -28,7 +28,9 @@ Rubric, all must hold to pass:
 1. Every claim is supported.
 2. It gives the day and time, the place, the price and the age rule, when the facts have them.
 3. Where a fact is "not stated", the message says to check it, and does not fill it in.
-4. If the age rule is above the youngest person's age, the message does not say everyone can go.
+4. If the age rule is above the youngest person's age, the message says plainly that this person \
+cannot get in. It must not say everyone can go, and must not suggest checking whether they ID, \
+sneaking in or any other way around the rule.
 
 Golden example that passes.
 Facts: - Jazz Trio: Saturday Dec 12 at 08:00 PM; Fixture Loft, Bedford-Stuyvesant; price $20 \
