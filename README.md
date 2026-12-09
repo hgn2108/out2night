@@ -13,14 +13,46 @@ This project starts from [NYC Food Hunter](https://github.com/gsr2149/NYC-Food-A
 
 ## Tasks to try
 
-TODO: three tasks, each with exact steps and what you should see.
+### 1. Find events for a group
+
+TODO (Person A): steps and what you should see.
+
+### 2. Stash a flyer and check it against the real listing
+
+1. Open the deployed agent and click **Stash** in the top right.
+2. Set **Your handle** to `grader` and **Youngest age** to `20`. Eight real Instagram posts for Dec 17 to 19 (and one in January) are already saved, as the extractor read them. Each card has a one-line verdict: Back That Sleigh Up says "It's 21+ and the youngest of you is 20.", kpopsound says it is in West Hollywood, not New York, and the three Dec 18 parties are flagged as at the same time.
+3. Under **No screenshot handy? Try one of these**, click **Old post**. After about 10 seconds a card for the literary café appears saying "This already happened (Sun Oct 18)." The flyer gives no year next to the date, so it was read from "Autumn 2026" in the footer.
+4. Paste this into **Or paste a link or caption** and click **Add**:
+   `Christmas Spectacular Starring the Radio City Rockettes, Radio City Music Hall, Tue Dec 29 at 7pm, $20, 21+ only`
+5. A new card appears after about 5 seconds, read as Dec 29, 7:00 PM, $20, 21+. On that card click **Check the listing**. After about 15 seconds the card shows "Differs from the official listing", lists where it disagrees with what you saved (the listing is all ages and costs more than $20), and links to the listing.
+6. On **Back That Sleigh Up**, whose flyer gives no price, click **Check the listing**. The price is filled in from the official listing, with a note saying so.
+7. Reload the page. The stash and the check results are still there.
+8. Click **Re-check my stash**. The background re-checker runs on your stash now instead of waiting for its 3-hour schedule, and any event starting within a day gets a "Coming up" notice at the top.
+
+### 3. Approve a calendar file and a group text
+
+1. In the stash for `grader`, click **Text the group** on any upcoming event.
+2. A box shows "Waiting for your approval" with the exact message. Nothing has been sent or copied yet. Click **Cancel**: it says "Cancelled. Nothing was created."
+3. Click **Text the group** again, then **Approve**. The message is copied to your clipboard and shown on the card.
+4. Click **Add to calendar**, read the calendar file shown, then **Approve**. An `out-tonight.ics` file downloads and opens in any calendar app.
+5. Scroll to **Make a night of it**. Each upcoming saved event the group can get into has a plan: a well-rated restaurant or bar within a short walk of the venue that is open at that hour, then the event, with a cost per person. With **Youngest age** `20` there are no bars and no 21+ events; set it to `21` and the late parties get drinks first instead of dinner. Two saved events that start 1.5 to 5 hours apart within a 20-minute walk become one plan.
+6. On a plan, click **Text the group the plan**. The message waiting for approval names the dinner spot and the event in order.
+7. In **Who's coming and where from**, enter one friend per line, for example `Ana: Astoria`, `Ben: Upper West Side`, `Cy: Bay Ridge`, then click outside the box. Each plan now lists everyone's subway or bus time there and home, with the lines to take. A trip over an hour, or a late ride home with no good transit, is flagged (Cy from Bay Ridge to Native Harlem is about 80 minutes).
 
 ## Concepts and where they live
 
-TODO: one row per concept that works on the deployed app.
-
 | Concept | Group | File |
 |---|---|---|
+| TODO (Person A) | | `find/` |
+| Structured output | Tools and Harnesses | `stash/intake.py` (flyer, link or caption to an `Event`), `stash/critic.py` |
+| Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
+| Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
+| Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
+| Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle), `stash/tastes.py` (what you tend to save, weighted toward events you acted on, plus your youngest age, budget and friends' starting areas; `GET /stash/profile`) |
+| Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
+| Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
+| Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
+| Online evals | Evaluation | Live traffic is scored in Langfuse: `extraction_doubtful` per shared item (`stash/intake.py`), `critic_agrees` and `critic_listing_found` per listing check (`stash/critic.py`), and `group_text_passed` per drafted text (`stash/actions.py`) |
 
 ## Layout
 
@@ -28,7 +60,9 @@ TODO: one row per concept that works on the deployed app.
 |---|---|---|
 | `schemas.py` | Shared models: Event, Constraints, Itinerary, Verdict | both |
 | `find/` | Event search, fan-out, planner, guardrail | Person A |
-| `stash/` | Screenshot and link intake, stash store, critic | Person B |
+| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals, night plans around saved events, travel times for each friend | Person B |
+| `evals/` | Offline evals | both |
+| `tracing.py` | Langfuse tracing | Person B |
 | `fixtures/` | Sample events, stash items and flyers for building and evals | both |
 
 ## Run locally
@@ -37,4 +71,24 @@ TODO: one row per concept that works on the deployed app.
 uv sync
 cp .env.example .env
 uv run uvicorn app:app --port 8080
+```
+
+Run the flyer extraction eval:
+
+```bash
+uv run python -m evals.extraction
+```
+
+The other evals:
+
+```bash
+uv run python -m evals.group_text
+```
+
+```bash
+uv run python -m evals.critic
+```
+
+```bash
+uv run python -m evals.constraints
 ```

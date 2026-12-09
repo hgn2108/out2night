@@ -114,6 +114,8 @@ def test_done_group_of_four(monkeypatch):
     import app
     monkeypatch.setattr(app, "parse_constraints",
                         lambda m: constraints_mod.parse_constraints(m, date(2026, 12, 9)))
+    # The fixture stash, not the seeded real posts, so the test doesn't move when those change.
+    monkeypatch.setattr(app.store, "list_stash", lambda user: list(STASH))
     reply, data = app.handle(app.Route.PLAN, "4 of us, one is 20, $40 each, Saturday", "grader")
     plans = data["itineraries"]
     assert len(plans) >= 2

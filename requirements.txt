@@ -4,3 +4,6 @@ google-genai>=1.0
 requests>=2.32
 python-dotenv>=1.0
 python-multipart>=0.0.9
+google-cloud-firestore>=2.16
+langfuse>=5.3
+openinference-instrumentation-google-genai>=1.7

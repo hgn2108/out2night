@@ -1,0 +1,101 @@
+/* Stash drawer. Everything is scoped under #stash so it does not touch the chat page. */
+#stash-toggle {
+  position: fixed; top: 1rem; right: 1rem; z-index: 30;
+  padding: .55rem 1rem; border-radius: 999px; border: 1px solid #0D3B66;
+  background: #0D3B66; color: white; font: 700 .85rem "Lato", sans-serif;
+  letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+}
+#stash-toggle:hover { background: #14508a; }
+#stash-toggle .count { margin-left: .4rem; padding: 0 .45rem; border-radius: 999px; background: white; color: #0D3B66; }
+
+#stash {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
+  width: min(420px, 100vw); box-sizing: border-box; padding: 1rem 1rem 2rem;
+  background: #F5FBFF; border-left: 1px solid #b7d7ea; box-shadow: -8px 0 24px rgba(13, 59, 102, .18);
+  overflow-y: auto; transform: translateX(105%); transition: transform .2s ease;
+  font: 400 .95rem "Lato", sans-serif; color: #12263a; text-align: left;
+}
+#stash.open { transform: none; }
+#stash * { box-sizing: border-box; }
+#stash h2 { font: 700 1.5rem "Playfair Display", serif; margin: 0; }
+#stash .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .25rem; }
+#stash .sub { color: #51667a; margin: 0 0 1rem; font-size: .88rem; }
+#stash button, #stash input, #stash textarea {
+  font: inherit; text-transform: none; letter-spacing: normal; color: inherit;
+  border: 1px solid #b7d7ea; border-radius: 8px; background: white; padding: .5rem .7rem;
+}
+#stash button { cursor: pointer; font-weight: 700; }
+#stash button:hover { background: #e6f3fb; }
+#stash button.primary { background: #0D3B66; color: white; border-color: #0D3B66; }
+#stash button.primary:hover { background: #14508a; }
+#stash button.plain { border: none; background: none; padding: .2rem .4rem; color: #51667a; font-weight: 400; }
+
+#stash .who { display: grid; grid-template-columns: 1fr 7rem; gap: .5rem; margin-bottom: 1rem; }
+#stash label { display: block; font-size: .75rem; color: #51667a; margin-bottom: .2rem; }
+#stash .who input { width: 100%; }
+
+#stash .drop {
+  border: 2px dashed #7fb4d6; border-radius: 12px; padding: 1.1rem .8rem; text-align: center;
+  background: #eaf5fc; cursor: pointer; margin-bottom: .5rem;
+}
+#stash .drop.over { background: #d6ecf9; border-color: #0D3B66; }
+#stash .drop strong { display: block; }
+#stash .drop span { font-size: .82rem; color: #51667a; }
+#stash .tastes { margin: -.4rem 0 .7rem; font-size: .82rem; color: #51667a; }
+#stash .tastes:empty { display: none; }
+#stash .examples { margin: .6rem 0 .2rem; }
+#stash .examples label { display: block; font-size: .8rem; color: #51667a; margin-bottom: .3rem; }
+#stash .examples .strip { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .3rem; }
+#stash button.example { flex: 0 0 72px; padding: 0; overflow: hidden; font-weight: 400; }
+#stash button.example img { display: block; width: 72px; height: 90px; object-fit: cover; object-position: top; }
+#stash button.example span { display: block; padding: .2rem .25rem; font-size: .68rem; line-height: 1.15; }
+#stash .paste { display: flex; gap: .5rem; margin-bottom: 1rem; }
+#stash .paste textarea { flex: 1; min-height: 2.6rem; height: 2.6rem; resize: vertical; }
+
+#stash .notice { border-radius: 8px; padding: .6rem .7rem; margin-bottom: .75rem; font-size: .9rem; }
+#stash .notice.busy { background: #eaf5fc; }
+#stash .notice.error { background: #fde8e8; color: #8a1c1c; }
+
+#stash .card { background: white; border: 1px solid #cfe3f0; border-radius: 12px; padding: .8rem; margin-bottom: .75rem; }
+#stash .card.past { opacity: .55; }
+#stash .card.pending { border-color: #d39b1a; }
+#stash .card h3 { margin: 0 0 .2rem; font: 700 1.05rem "Lato", sans-serif; }
+#stash .card .top { display: flex; justify-content: space-between; gap: .5rem; align-items: flex-start; }
+#stash .verdict { border-radius: 8px; padding: .4rem .6rem; margin: .5rem 0; font-weight: 700; font-size: .9rem; }
+#stash .verdict.can_go { background: #e3f6e8; color: #17603a; }
+#stash .verdict.cannot_go { background: #fde8e8; color: #8a1c1c; }
+#stash .verdict.unclear { background: #fff3d6; color: #7a5200; }
+#stash dl { display: grid; grid-template-columns: 4.2rem 1fr; gap: .15rem .5rem; margin: .4rem 0; font-size: .88rem; }
+#stash dt { color: #51667a; }
+#stash dd { margin: 0; }
+#stash .missing { color: #9a6a00; font-style: italic; }
+#stash .flags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
+#stash .flag { font-size: .76rem; padding: .15rem .5rem; border-radius: 999px; background: #eaf5fc; border: 1px solid #cfe3f0; }
+#stash .quote { font-size: .8rem; color: #51667a; margin-top: .45rem; }
+#stash .actions { display: flex; gap: .5rem; margin-top: .6rem; }
+#stash .empty { color: #51667a; text-align: center; padding: 1.5rem .5rem; }
+#stash .check { border-radius: 8px; padding: .45rem .6rem; margin-top: .5rem; font-size: .86rem; border: 1px solid #cfe3f0; }
+#stash .check strong { display: block; }
+#stash .check.confirmed { background: #e3f6e8; border-color: #b9e2c5; }
+#stash .check.conflict { background: #fde8e8; border-color: #f1bcbc; }
+#stash .check.not_found { background: #f1f3f5; }
+#stash .check a { color: #0D3B66; }
+#stash button:disabled { opacity: .6; cursor: default; }
+#stash .actions { flex-wrap: wrap; }
+#stash .actions button { font-size: .85rem; padding: .4rem .6rem; }
+#stash .approval { margin-top: .6rem; padding: .6rem; border: 1px solid #d39b1a; border-radius: 8px; background: #fffaf0; font-size: .88rem; }
+#stash .approval pre { white-space: pre-wrap; word-break: break-word; max-height: 9rem; overflow: auto; margin: .4rem 0; padding: .5rem; background: white; border: 1px solid #ecd9a8; border-radius: 6px; font-size: .78rem; }
+#stash .inbox { margin: 0 0 .7rem; }
+#stash .inbox button { display: block; margin-top: .35rem; }
+#stash .note { margin-top: .4rem; font-size: .82rem; color: #7a4b00; background: #fff4dc; border-radius: 6px; padding: .3rem .5rem; }
+#stash .recheck { display: block; margin: .2rem 0 .6rem auto; font-size: .82rem; }
+#stash .card.pairing { border-color: #8fc9a8; background: #f3fbf6; }
+#stash .nights-head { font: 700 1.1rem "Playfair Display", serif; margin: 1rem 0 .4rem; }
+#stash .card.pairing ol.steps { margin: .4rem 0; padding-left: 1.2rem; }
+#stash .card.pairing ol.steps li { margin: .15rem 0; }
+#stash .card.pairing a { font-size: .85rem; }
+#stash .crew { margin: -.4rem 0 1rem; }
+#stash .crew label { display: block; font-size: .8rem; margin-bottom: .2rem; }
+#stash .crew textarea { width: 100%; font: inherit; font-size: .85rem; }
+#stash .card.pairing ul.trips { margin: .4rem 0; padding-left: 1.1rem; font-size: .82rem; color: #3d5266; }
+#stash .card.pairing ul.trips li.far span { color: #a3460a; }

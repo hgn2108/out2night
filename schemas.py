@@ -37,6 +37,9 @@ class Event(BaseModel):
     evidence_quote: str = ""               # verbatim text the main fields were read from
     confidence: float = 1.0                # 0 to 1, extraction confidence
     verify_status: VerifyStatus = "unverified"
+    checked_at: datetime | None = None     # when the critic last checked it
+    city: str = ""                         # empty means New York or not stated
+    intake_notes: list[str] = Field(default_factory=list)  # what the intake checks found or filled in
 
 
 class Member(BaseModel):
@@ -79,5 +82,9 @@ class Verdict(BaseModel):
     event_id: str
     status: VerifyStatus
     official_url: str = ""
-    diffs: list[str] = Field(default_factory=list)     # "price: flyer says $20, listing says $25"
+    diffs: list[str] = Field(default_factory=list)     # "Price: you saved $20, the listing says $25."
+    age_rule: AgeRule | None = None        # age rule on the official listing, if it states one
+    age_quote: str = ""
+    price_min: float | None = None         # price on the official listing, if it states one
+    price_max: float | None = None
     checked_at: datetime | None = None

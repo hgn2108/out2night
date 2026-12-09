@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from schemas import Event
+from stash.checks import in_nyc
 
 NYC = ZoneInfo("America/New_York")
 MIN_AGE = {"18_plus": 18, "21_plus": 21}
@@ -22,6 +23,9 @@ def verdict(event: Event, youngest_age: int | None = None,
 
     if event.start and event.start.date() < now.date():
         return _result("cannot_go", f"This already happened ({event.start:%a %b %d}).", flags)
+
+    if not in_nyc(event):
+        return _result("cannot_go", f"This is in {event.city}, not New York.", flags)
 
     min_age = MIN_AGE.get(event.age_rule)
     if min_age and youngest_age is not None and youngest_age < min_age:
@@ -48,7 +52,8 @@ def _price(event: Event) -> str:
     if event.price_min == 0 and not event.price_max:
         return "free"
     if event.price_max and event.price_max != event.price_min:
-        return f"${event.price_min:g} to ${event.price_max:g}"
+        low = "free" if event.price_min == 0 else f"${event.price_min:g}"
+        return f"{low} to ${event.price_max:g}"
     return f"${event.price_min:g}"
 
 
@@ -70,7 +75,7 @@ def _flags(event: Event, others: list[Event], now: datetime) -> list[str]:
         if event.start.date() != other.start.date():
             continue
         gap = abs(event.start - other.start)
-        if gap < timedelta(hours=2):
+        if gap < timedelta(hours=1, minutes=30):   # less time than the first event needs
             flags.append(f"Same time as {other.title}")
         elif event.neighborhood and event.neighborhood == other.neighborhood:
             flags.append(f"Same night and neighborhood as {other.title}")
