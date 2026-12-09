@@ -16,10 +16,11 @@ from llm import MODEL, client
 from schemas import Event, Verdict
 from stash.verdict import AGE_LABEL, now_nyc
 
-# At full reasoning effort the search call runs past a minute. Low effort takes
-# about 15 seconds and finds the same listing.
+# At full reasoning effort the search call runs past a minute. Low effort usually
+# takes 10 to 20 seconds but sometimes stalls, so a stalled search is retried once
+# at minimal effort, which is faster and still finds the main listing.
 TIMEOUT = types.HttpOptions(timeout=60_000)
-SEARCH_EFFORT = types.ThinkingConfig(thinking_level="low")
+SEARCH_TRIES = [("low", 35_000), ("minimal", 30_000)]
 READ_EFFORT = types.ThinkingConfig(thinking_level="minimal")
 
 log = logging.getLogger("uvicorn.error")
@@ -80,14 +81,23 @@ def verify(event: Event) -> Verdict:
 
 def _search(event: Event) -> tuple[str, str]:
     date = f"{event.start:%A %B %d, %Y}" if event.start else event.date_text_raw
-    response = client().models.generate_content(
-        model=MODEL,
-        contents=SEARCH_PROMPT.format(title=event.title, venue=event.venue or event.neighborhood,
-                                      date=date or "unknown"),
-        config=types.GenerateContentConfig(
-            tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0,
-            thinking_config=SEARCH_EFFORT, http_options=TIMEOUT),
-    )
+    prompt = SEARCH_PROMPT.format(title=event.title, venue=event.venue or event.neighborhood,
+                                  date=date or "unknown")
+    for i, (level, timeout_ms) in enumerate(SEARCH_TRIES):
+        try:
+            response = client().models.generate_content(
+                model=MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0,
+                    thinking_config=types.ThinkingConfig(thinking_level=level),
+                    http_options=types.HttpOptions(timeout=timeout_ms)),
+            )
+            break
+        except Exception:
+            if i == len(SEARCH_TRIES) - 1:
+                raise
+            log.warning("critic search at %s effort failed for %s, retrying", level, event.id)
     url = ""
     candidate = response.candidates[0] if response.candidates else None
     chunks = (candidate.grounding_metadata.grounding_chunks or []) \
@@ -123,8 +133,12 @@ def _compare(event: Event, listing: Listing) -> tuple[list[str], list[str]]:
         conflicts.append(f"Date: you saved {event.start:%a %b %d}, the listing says {listed_start:%a %b %d}.")
 
     if event.price_min is not None and listing.price_min is not None:
-        if abs(event.price_min - listing.price_min) >= 1:
-            conflicts.append(f"Price: you saved ${event.price_min:g}, the listing says ${listing.price_min:g}.")
+        # Listings with tiered or resale pricing report different floors on each search,
+        # so only flag a price that falls outside the listed range.
+        low, high = listing.price_min, max(listing.price_max or listing.price_min, listing.price_min)
+        if not (low - 1 <= event.price_min <= high + 1):
+            listed = f"${low:g}" if high == low else f"${low:g} to ${high:g}"
+            conflicts.append(f"Price: you saved ${event.price_min:g}, the listing says {listed}.")
     elif listing.price_min is not None:
         notes.append(f"Price from the listing: ${listing.price_min:g}.")
 
