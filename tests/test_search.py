@@ -87,22 +87,35 @@ def test_permitted_sports_and_shoots_are_dropped():
         assert normalize.from_open_data({**PERMIT_EVENT, "event_type": kind}) is None
 
 def test_closures_and_displays_are_dropped():
-    for name in ("Farragut Lawn Closure", "Chanukah Menorah", "Lawn maintenance", "Stage Setup"):
+    for name in ("Farragut Lawn Closure", "Chanukah Menorah", "Lawn maintenance", "Stage Setup",
+                 "Catholic League Creche Display 2026"):
         assert normalize.from_open_data({**PERMIT_EVENT, "event_name": name}) is None
 
 
-def test_all_day_permits_are_dropped():
-    all_day = {**PERMIT_EVENT, "start_date_time": "2026-12-12T00:00:00.000",
-               "end_date_time": "2026-12-12T23:59:00.000"}
-    no_end = {**PERMIT_EVENT, "start_date_time": "2026-12-12T00:00:00.000", "end_date_time": ""}
-    assert normalize.from_open_data(all_day) is None
-    assert normalize.from_open_data(no_end) is None
+def test_small_hours_permits_are_dropped():
+    def permit(start, end):
+        return {**PERMIT_EVENT, "start_date_time": f"2026-12-12T{start}:00.000",
+                "end_date_time": f"2026-12-12T{end}:00.000" if end else ""}
+    assert normalize.from_open_data(permit("00:00", "23:59")) is None
+    assert normalize.from_open_data(permit("00:01", "23:59")) is None
+    assert normalize.from_open_data(permit("05:00", "17:00")) is None
+    assert normalize.from_open_data(permit("00:00", None)) is None
 
 
 def test_late_night_permit_with_a_real_end_is_kept():
     short = {**PERMIT_EVENT, "start_date_time": "2026-12-12T00:00:00.000",
              "end_date_time": "2026-12-12T03:00:00.000"}
     assert normalize.from_open_data(short) is not None
+
+
+def test_grounding_redirect_is_followed(monkeypatch):
+    real = "https://www.merchantshouse.org/christmas-carol"
+    class Head:
+        headers = {"Location": real}
+    monkeypatch.setattr(sources.requests, "head", lambda url, **kw: Head())
+    redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG"
+    assert sources.resolve_redirect(redirect) == real
+    assert sources.resolve_redirect(real) == real
 
 
 def test_web_age_rule_without_quote_is_dropped_to_not_stated():

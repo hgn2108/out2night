@@ -15,6 +15,7 @@ fan-out in find/search.py turns failures and timeouts into fixture fallbacks.
 import json
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -143,7 +144,25 @@ def fetch_web_search(query: str, keyword: str, c: Constraints | None) -> list[di
     items = parse_json_array(text)
     if not items and "[" not in text:
         raise ValueError(f"no JSON list in the reply: {text[:80]!r}")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        urls = list(pool.map(resolve_redirect, [str(i.get("url") or "") for i in items]))
+    for item, url in zip(items, urls):
+        item["url"] = url
     return items
+
+
+GROUNDING_REDIRECT = "vertexaisearch.cloud.google.com/grounding-api-redirect"
+
+
+def resolve_redirect(url: str) -> str:
+    """Grounding sometimes cites Google's short-lived redirect links: follow one hop to the real page."""
+    if GROUNDING_REDIRECT not in url:
+        return url
+    try:
+        resp = requests.head(url, allow_redirects=False, timeout=3)
+        return resp.headers.get("Location") or ""
+    except requests.RequestException:
+        return ""
 
 
 def parse_json_array(text: str) -> list[dict]:

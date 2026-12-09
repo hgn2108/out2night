@@ -138,11 +138,12 @@ def _category(segment: str, genre: str) -> str:
 #   description, cost_free, and url as a slug on nycgovparks.org.
 # Each field tries the names both datasets use.
 # Permits whose name shows they aren't something to go to: closures, upkeep,
-# installations left up for days.
-NOT_AN_EVENT = re.compile(r"\bclosures?\b|\bclosed\b|maintenance|\brepairs?\b|menorah|"
-                          r"installation|\bstorage\b|\bstaging\b|set[- ]?up|\btesting\b", re.I)
-ALL_DAY_HOURS = 12        # a midnight start lasting this long is a permit window, not a showtime
-
+# displays and installations left up for days.
+NOT_AN_EVENT = re.compile(r"\bclosures?\b|\bclosed\b|maintenance|\brepairs?\b|menorah|creche|"
+                          r"\bdisplay\b|installation|\bstorage\b|\bstaging\b|set[- ]?up|\btesting\b",
+                          re.I)
+EARLY_HOUR = 6            # a permit starting before 6am...
+LONG_HOURS = 6            # ...and lasting this long (or open-ended) is a permit window, not a showtime
 
 # Permitted-event types that aren't something to go to (games, film shoots, setup).
 NOT_PUBLIC = re.compile(r"sport|production|construction|rigging|load in|filming|"
@@ -219,11 +220,11 @@ def from_open_data(raw: dict) -> Event | None:
     )
 
 def _all_day_permit(raw: dict, start: datetime) -> bool:
-    """A permit that starts at midnight and runs all day (or has no end) has no real showtime."""
-    if (start.hour, start.minute) != (0, 0) or "event_type" not in raw:
+    """A permit that starts in the small hours and runs most of the day has no real showtime."""
+    if start.hour >= EARLY_HOUR or "event_type" not in raw:
         return False
     end = _parse_dt(_first(raw, "end_date_time", "enddate", "end_date") or None)
-    return end is None or (end - start).total_seconds() >= ALL_DAY_HOURS * 3600
+    return end is None or (end - start).total_seconds() >= LONG_HOURS * 3600
 
 
 def _open_data_url(raw: dict, start: datetime, raw_id: str) -> str:
