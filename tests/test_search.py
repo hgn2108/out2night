@@ -17,11 +17,21 @@ TM_EVENT = {
     "_embedded": {"venues": [{"name": "Union Hall", "city": {"name": "Brooklyn"},
                               "address": {"line1": "702 Union St"}}]},
 }
+# Real row shape from fudw-fgrp (the Parks listing, which stopped updating in 2021).
 PARKS_EVENT = {
-    "event_id": "12345", "title": "Winter Stargazing", "startdate": "2026-12-12T00:00:00.000",
-    "starttime": "18:30", "location_description": "Great Lawn", "borough": "M",
-    "cost_free": "1", "description": "Family friendly night under the stars.",
-    "url": "https://www.nycgovparks.org/events/12345", "category": "Nature",
+    "event_id": "173635", "title": "Central Park Tour: Iconic Views of Central Park",
+    "date": "2018-10-21T00:00:00.000", "start_time": "11:00", "end_time": "12:30",
+    "location_description": "Mid-park between 64th and 65th Streets.",
+    "description": "<p>Take our signature tour&nbsp;of the park. All ages welcome.</p>",
+    "cost_free": "0", "cost_description": "Tickets: $15 per person.",
+    "url": "central-park-tour-iconic-views-of-central-park",
+}
+# Row shape from tvpp-9vvx (NYC Permitted Event Information), the default.
+PERMIT_EVENT = {
+    "event_id": "812345", "event_name": "BEDFORD AVENUE HOLIDAY STREET FAIR",
+    "start_date_time": "2026-12-12T11:00:00.000", "end_date_time": "2026-12-12T18:00:00.000",
+    "event_agency": "Street Activity Permit Office", "event_type": "Street Event",
+    "event_borough": "Brooklyn", "event_location": "BEDFORD AVENUE between N 7 ST and N 4 ST",
 }
 WEB_EVENT = {
     "title": "Late Show at The Bell House", "start": "2026-12-11T21:30:00", "venue": "The Bell House",
@@ -48,11 +58,32 @@ def test_ticketmaster_without_age_words_is_not_stated():
     assert normalize.from_ticketmaster(raw).age_rule == "not_stated"
 
 
-def test_open_data_normalized():
+def test_parks_listing_normalized():
     e = normalize.from_open_data(PARKS_EVENT)
-    assert e.borough == "Manhattan" and e.price_min == 0
-    assert e.age_rule == "all_ages" and e.start == datetime(2026, 12, 12, 18, 30)
-    assert e.source_url.startswith("https://www.nycgovparks.org")
+    assert e.start == datetime(2018, 10, 21, 11, 0)
+    assert e.price_min is None and "$15" in e.price_note
+    assert e.age_rule == "all_ages" and "<p>" not in e.age_evidence_quote
+    assert e.source_url == ("https://www.nycgovparks.org/events/2018/10/21/"
+                            "central-park-tour-iconic-views-of-central-park")
+
+
+def test_permitted_event_normalized():
+    e = normalize.from_open_data({**PERMIT_EVENT, "_dataset": "tvpp-9vvx"})
+    assert e.title == "Bedford Avenue Holiday Street Fair"
+    assert e.borough == "Brooklyn" and e.price_min == 0
+    assert e.age_rule == "all_ages" and "Public street event" in e.age_evidence_quote
+    assert e.start == datetime(2026, 12, 12, 11, 0)
+    assert e.source_url.endswith("tvpp-9vvx.json?event_id=812345")
+
+
+def test_other_permitted_events_keep_age_not_stated():
+    e = normalize.from_open_data({**PERMIT_EVENT, "event_type": "Special Event"})
+    assert e.age_rule == "not_stated"
+
+
+def test_permitted_sports_and_shoots_are_dropped():
+    for kind in ("Sport - Youth", "Production Event", "Construction"):
+        assert normalize.from_open_data({**PERMIT_EVENT, "event_type": kind}) is None
 
 
 def test_web_age_rule_without_quote_is_dropped_to_not_stated():
@@ -61,7 +92,7 @@ def test_web_age_rule_without_quote_is_dropped_to_not_stated():
 
 def test_records_without_title_or_date_are_dropped():
     assert normalize.from_ticketmaster({"name": "No date"}) is None
-    assert normalize.from_open_data({"startdate": "2026-12-12"}) is None
+    assert normalize.from_open_data({"date": "2026-12-12"}) is None
     assert normalize.from_grounding({"title": "x", "start": "soon"}) is None
 
 
@@ -81,7 +112,7 @@ def test_fan_out_runs_in_parallel_and_merges(monkeypatch):
             return [raw]
         return fetch
     _use(monkeypatch, "ticketmaster", slow(TM_EVENT))
-    _use(monkeypatch, "nyc_open_data", slow(PARKS_EVENT))
+    _use(monkeypatch, "nyc_open_data", slow(PERMIT_EVENT))
     _use(monkeypatch, "web_search", slow(WEB_EVENT))
     t = time.monotonic()
     events, status = search.search_with_status("anything this weekend")
