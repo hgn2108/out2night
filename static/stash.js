@@ -200,7 +200,9 @@
     const approve = el("button", "primary", "Approve"), cancel = el("button", "", "Cancel");
     const row = el("div", "actions");
     row.append(approve, cancel);
-    box.replaceChildren(el("strong", "", "Waiting for your approval: " + action.summary), el("pre", "", action.payload), row);
+    box.replaceChildren(el("strong", "", "Waiting for your approval: " + action.summary), el("pre", "", action.payload));
+    if (action.warning) box.append(el("div", "note", action.warning));
+    box.append(row);
 
     cancel.onclick = async () => {
       await api(`/stash/actions/${action.id}/reject`, { method: "POST" });

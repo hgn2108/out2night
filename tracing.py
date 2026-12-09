@@ -9,7 +9,7 @@ import os
 
 from langfuse import get_client, observe, propagate_attributes
 
-__all__ = ["setup", "observe", "propagate_attributes", "flush", "current_trace_id", "ENABLED"]
+__all__ = ["setup", "observe", "propagate_attributes", "flush", "current_trace_id", "score", "ENABLED"]
 
 ENABLED = bool(os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY"))
 
@@ -27,6 +27,12 @@ def setup() -> None:
 
 def current_trace_id() -> str:
     return (get_client().get_current_trace_id() or "") if ENABLED else ""
+
+
+def score(name: str, value: float, comment: str = "") -> None:
+    """Attach a score to the current trace, such as a judge's verdict."""
+    if ENABLED:
+        get_client().score_current_trace(name=name, value=value, comment=comment or None)
 
 
 def flush() -> None:

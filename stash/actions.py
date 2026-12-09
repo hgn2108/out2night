@@ -14,7 +14,8 @@ from pydantic import BaseModel
 from llm import MODEL, client
 from schemas import Event
 from stash.verdict import AGE_LABEL, _price, now_nyc
-from tracing import current_trace_id, observe
+from stash.judge import judge
+from tracing import current_trace_id, observe, score
 
 ActionKind = Literal["calendar", "group_text"]
 
@@ -27,6 +28,7 @@ class Action(BaseModel):
     payload: str          # exactly what will be written or sent
     filename: str = ""
     trace_id: str = ""    # so the approval is recorded in the same trace as the proposal
+    warning: str = ""     # what the judge still found wrong after a redraft
 
 
 @observe(name="propose_action")
@@ -49,9 +51,10 @@ def _build(kind: ActionKind, events: list[Event], ids: list[str], youngest_age: 
         return Action(id=uuid.uuid4().hex[:12], kind=kind, event_ids=ids,
                       summary=f"Create a calendar file with {n} event{'s' if n > 1 else ''}",
                       payload=_ics(events), filename="out-tonight.ics")
+    text, problems = group_text(events, youngest_age)
     return Action(id=uuid.uuid4().hex[:12], kind=kind, event_ids=ids,
-                  summary="Draft this message for your group chat",
-                  payload=_group_text(events, youngest_age))
+                  summary="Draft this message for your group chat", payload=text,
+                  warning=("Check this before sending: " + " ".join(problems)) if problems else "")
 
 
 def _ics(events: list[Event]) -> str:
@@ -90,8 +93,28 @@ the day and time, the place, the price and the age rule. Use only the facts give
 says "not stated", say that someone should check it."""
 
 
-@observe(name="draft_group_text")
-def _group_text(events: list[Event], youngest_age: int | None) -> str:
+def group_text(events: list[Event], youngest_age: int | None) -> tuple[str, list[str]]:
+    """The message and any problems the judge still finds in it."""
+    result = draft_and_check(events, youngest_age)
+    return result["text"], result["problems"]
+
+
+@observe(name="group_text")
+def draft_and_check(events: list[Event], youngest_age: int | None) -> dict:
+    """Draft the message, have the judge check it, and redraft once if it fails."""
+    facts = _facts(events, youngest_age)
+    text = _draft(facts)
+    result = judge(text, facts)
+    first_passed = result["passed"]
+    if not first_passed:
+        text = _draft(facts, result["problems"])
+        result = judge(text, facts)
+    score("group_text_first_draft_passed", float(first_passed))
+    score("group_text_passed", float(result["passed"]), "; ".join(result["problems"]))
+    return {"text": text, "problems": result["problems"], "first_passed": first_passed}
+
+
+def _facts(events: list[Event], youngest_age: int | None) -> str:
     facts = []
     for e in events:
         when = f"{e.start:%A %b %d at %I:%M %p}" if e.start else (e.date_text_raw or "date not stated")
@@ -101,9 +124,17 @@ def _group_text(events: list[Event], youngest_age: int | None) -> str:
                      f"age rule {AGE_LABEL.get(e.age_rule, 'not stated')}")
     if youngest_age is not None:
         facts.append(f"The youngest person in the group is {youngest_age}.")
+    return "\n".join(facts)
+
+
+@observe(name="draft_group_text")
+def _draft(facts: str, problems: list[str] | None = None) -> str:
+    contents = facts
+    if problems:
+        contents += ("\n\nAn earlier draft had these problems. Fix them:\n- " + "\n- ".join(problems))
     response = client().models.generate_content(
         model=MODEL,
-        contents="\n".join(facts),
+        contents=contents,
         config=types.GenerateContentConfig(
             system_instruction=TEXT_PROMPT, temperature=0.7,
             thinking_config=types.ThinkingConfig(thinking_level="minimal")),
