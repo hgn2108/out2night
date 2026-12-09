@@ -10,14 +10,15 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from find.constraints import parse_constraints  # noqa: E402
-from find.planner import plan_night  # noqa: E402
+from find.planner import plan_with_removed  # noqa: E402
 from find.router import Route, route  # noqa: E402
-from find.search import search_events  # noqa: E402
+from find.search import matches_query, search_events  # noqa: E402
+from schemas import Itinerary  # noqa: E402
 from stash import store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
 from stash.api import router as stash_router  # noqa: E402
 
-app = FastAPI(title="NYC Food Agent")
+app = FastAPI(title="Out Tonight NYC")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(stash_router)
 
@@ -33,11 +34,12 @@ def index():
 
 
 @app.post("/chat")
-def chat(req: ChatRequest, x_user: str = Header("guest")):
+def chat(req: ChatRequest, x_user: str = Header(store.SEEDED_USER)):
+    # The chat page sends no user yet, so it plans against the seeded demo stash.
     session_id = req.session_id or str(uuid.uuid4())
     try:
         r = route(req.message)
-        reply, data = _handle(r, req.message, x_user)
+        reply, data = handle(r, req.message, x_user)
     except Exception as e:
         if "RESOURCE_EXHAUSTED" in str(e) or "429" in str(e):
             raise HTTPException(
@@ -50,7 +52,7 @@ def chat(req: ChatRequest, x_user: str = Header("guest")):
                             "result": {"route": r.value}}], **data}
 
 
-def _handle(r: Route, message: str, user: str) -> tuple[str, dict]:
+def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
     """Send the message to the part of the app the router picked."""
     if r is Route.STASH_INTAKE:
         url = next((w for w in message.split() if w.startswith("http")), "")
@@ -67,17 +69,35 @@ def _handle(r: Route, message: str, user: str) -> tuple[str, dict]:
         reply = "Your stash:\n" + "\n".join(lines) if lines else "Your stash is empty."
         return reply, {"events": [e.model_dump(mode="json") for e in items]}
 
+    # search and plan: stash items first, search results fill the gaps.
     c, notes = parse_constraints(message)
-    extra = {"constraints": c.model_dump(mode="json"), "notes": notes}
-    note_text = "".join(f"\n_{n}_" for n in notes)
-
+    stash = [e for e in store.list_stash(user) if matches_query(e, message)]
     events = search_events(message, c)
-    if r is Route.PLAN:
-        # The planner fills in during A5.
-        plans = plan_night(events + store.list_stash(user), c)
-        return f"{len(plans)} plans found.{note_text}", {
-            **extra, "itineraries": [p.model_dump(mode="json") for p in plans]}
+    plans, removed = plan_with_removed(stash + events, c, {e.id for e in stash})
+    return format_reply(plans, removed, notes), {
+        "constraints": c.model_dump(mode="json"),
+        "notes": notes,
+        "removed": removed,
+        "itineraries": [p.model_dump(mode="json") for p in plans],
+    }
 
-    lines = [f"- {e.title}, {e.venue} ({e.neighborhood})" for e in events]
-    return "Events:\n" + "\n".join(lines) + note_text, {
-        **extra, "events": [e.model_dump(mode="json") for e in events]}
+
+def format_reply(plans: list[Itinerary], removed: list[str], notes: list[str]) -> str:
+    if plans:
+        out = [f"Here are {len(plans)} plans:"]
+    else:
+        out = ["I couldn't build a plan that fits everyone. Try another day or a bigger budget."]
+    for i, p in enumerate(plans, 1):
+        out.append(f"\n{i}. {p.label}: ${p.total_per_person:.2f} per person")
+        out.append(f"   {p.reason}")
+        for s in p.stops:
+            time = f"{s.start:%a %-I:%M%p} " if s.start else ""
+            star = " ⭐ from your stash" if s.from_stash else ""
+            out.append(f"   - {time}{s.title} (${s.cost_per_person:.2f}){star}")
+            if s.detail:
+                out.append(f"     {s.detail}")
+    if removed:
+        out.append("\nRemoved:")
+        out += [f"- {line}" for line in removed]
+    out += [f"\n{n}" for n in notes]
+    return "\n".join(out)
