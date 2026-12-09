@@ -35,6 +35,8 @@ TODO (Person A): steps and what you should see.
 2. A box shows "Waiting for your approval" with the exact message. Nothing has been sent or copied yet. Click **Cancel**: it says "Cancelled. Nothing was created."
 3. Click **Text the group** again, then **Approve**. The message is copied to your clipboard and shown on the card.
 4. Click **Add to calendar**, read the calendar file shown, then **Approve**. An `out-tonight.ics` file downloads and opens in any calendar app.
+5. Scroll to **Make a night of it**. Each upcoming saved event the group can get into has a plan: a well-rated restaurant or bar within a short walk of the venue that is open at that hour, then the event, with a cost per person. With **Youngest age** `20` there are no bars and no 21+ events; set it to `21` and the late parties get drinks first instead of dinner. Two saved events that start 1.5 to 5 hours apart within a 20-minute walk become one plan.
+6. On a plan, click **Text the group the plan**. The message waiting for approval names the dinner spot and the event in order.
 
 ## Concepts and where they live
 
@@ -57,7 +59,7 @@ TODO (Person A): steps and what you should see.
 |---|---|---|
 | `schemas.py` | Shared models: Event, Constraints, Itinerary, Verdict | both |
 | `find/` | Event search, fan-out, planner, guardrail | Person A |
-| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals | Person B |
+| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals, night plans around saved events | Person B |
 | `evals/` | Offline evals | both |
 | `tracing.py` | Langfuse tracing | Person B |
 | `fixtures/` | Sample events, stash items and flyers for building and evals | both |

@@ -216,14 +216,14 @@
 
   // ----- approvals -----
   // The server prepares the action and waits. Nothing is produced until Approve.
-  async function propose(kind, ids, node) {
+  async function propose(kind, ids, node, stop = null) {
     node.querySelector(".approval")?.remove();
     const box = el("div", "approval");
     box.append(el("div", "", "Preparing..."));
     node.append(box);
     let action;
     try {
-      const body = { kind, event_ids: ids, youngest_age: youngestAge() ? Number(youngestAge()) : null };
+      const body = { kind, event_ids: ids, stop, youngest_age: youngestAge() ? Number(youngestAge()) : null };
       ({ action } = await api("/stash/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
     } catch (err) { box.replaceChildren(el("div", "", err.message)); return; }
 
@@ -301,30 +301,42 @@
     } catch (err) { tasteLine.textContent = ""; }
   }
 
-  // Saved events close enough in time and place to make one night.
-  async function refreshPairings() {
-    let pairs = [];
-    try { pairs = await api(withAge("/stash/pairings")); } catch (err) { /* optional */ }
-    if (!pairs.length) return nights.replaceChildren();
-    const nodes = pairs.map((p) => {
+  // A plan per upcoming saved event (or pair): dinner or drinks nearby, then the event.
+  async function refreshNights() {
+    let plans = [];
+    try { plans = await api(withAge("/stash/nights")); } catch (err) { /* optional */ }
+    if (!plans.length) return nights.replaceChildren();
+    const head = el("h3", "nights-head", "Make a night of it");
+    const nodes = plans.map((p) => {
       const node = el("div", "card pairing");
-      node.append(el("div", "verdict can_go", `Make a night of it: ${p.night}`), el("div", "", p.line));
+      node.append(el("div", "verdict can_go", p.night));
+      const steps = el("ol", "steps");
+      p.steps.forEach((s) => steps.append(el("li", "", s)));
+      node.append(steps);
+      let cost = "About $" + Math.round(p.cost_per_person) + " per person";
+      if (!p.cost_complete) cost += ", plus tickets whose price isn't stated";
+      node.append(el("div", "note", cost + (p.stop ? ". Food: " + p.stop.cost_note + "." : ".")));
+      if (p.stop && p.stop.maps_url) {
+        const link = el("a", "", p.stop.name + " on Google Maps");
+        link.href = p.stop.maps_url; link.target = "_blank"; link.rel = "noopener";
+        node.append(link);
+      }
       const row = el("div", "actions");
-      const text = el("button", "", "Text the group about both");
-      const calendar = el("button", "", "Add both to calendar");
-      text.onclick = () => propose("group_text", [p.first, p.then], node);
-      calendar.onclick = () => propose("calendar", [p.first, p.then], node);
+      const text = el("button", "", "Text the group the plan");
+      const calendar = el("button", "", "Add the plan to calendar");
+      text.onclick = () => propose("group_text", p.event_ids, node, p.stop);
+      calendar.onclick = () => propose("calendar", p.event_ids, node, p.stop);
       row.append(text, calendar);
       node.append(row);
       return node;
     });
-    nights.replaceChildren(...nodes);
+    nights.replaceChildren(head, ...nodes);
   }
 
   async function refresh() {
     refreshInbox();
     refreshProfile();
-    refreshPairings();
+    refreshNights();
     try {
       const items = await api(withAge("/stash"));
       toggle.querySelector(".count").textContent = items.length;

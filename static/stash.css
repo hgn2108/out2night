@@ -90,3 +90,7 @@
 #stash .note { margin-top: .4rem; font-size: .82rem; color: #7a4b00; background: #fff4dc; border-radius: 6px; padding: .3rem .5rem; }
 #stash .recheck { display: block; margin: .2rem 0 .6rem auto; font-size: .82rem; }
 #stash .card.pairing { border-color: #8fc9a8; background: #f3fbf6; }
+#stash .nights-head { font: 700 1.1rem "Playfair Display", serif; margin: 1rem 0 .4rem; }
+#stash .card.pairing ol.steps { margin: .4rem 0; padding-left: 1.2rem; }
+#stash .card.pairing ol.steps li { margin: .15rem 0; }
+#stash .card.pairing a { font-size: .85rem; }

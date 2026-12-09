@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from schemas import Event
-from stash import actions, pairings, rechecker, store, tastes
+from stash import actions, nights, rechecker, store, tastes
 from stash.critic import fill_missing, verify
 from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
@@ -67,16 +67,20 @@ def list_all(youngest_age: int | None = None, x_user: str = Header("guest")):
     return [_card(e, x_user, youngest_age) for e in events]
 
 
-@router.get("/pairings")
-def get_pairings(youngest_age: int | None = None, x_user: str = Header("guest")):
-    """Saved events close enough in time and place to make one night."""
-    return pairings.pairings(store.list_stash(x_user), youngest_age)
+@router.get("/nights")
+def get_nights(youngest_age: int | None = None, budget: float | None = None,
+               x_user: str = Header("guest")):
+    """A plan for each upcoming saved event or pair: food or drinks nearby, then the event."""
+    if budget is None:
+        budget = tastes.profile(x_user).get("budget")
+    return nights.plans(store.list_stash(x_user), youngest_age, budget)
 
 
 class ProposeRequest(BaseModel):
     kind: actions.ActionKind
     event_ids: list[str]
     youngest_age: int | None = None
+    stop: actions.FoodStop | None = None   # dinner or drinks from /stash/nights
 
 
 @router.post("/actions")
@@ -84,7 +88,7 @@ def propose_action(req: ProposeRequest, x_user: str = Header("guest")):
     """Prepare a calendar file or group text and wait for approval. Nothing runs yet."""
     events = [e for e in store.list_stash(x_user) if e.id in req.event_ids]
     try:
-        action = actions.propose(req.kind, events, req.youngest_age)
+        action = actions.propose(req.kind, events, req.youngest_age, req.stop)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     store.save_action(x_user, action.id, action.model_dump())
