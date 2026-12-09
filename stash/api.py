@@ -2,13 +2,14 @@
 
 import hmac
 import os
+from datetime import datetime
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
 from pydantic import BaseModel, Field
 
-from schemas import Event
-from stash import actions, dedupe, nights, rechecker, store, tastes
+from schemas import AgeRule, Event
+from stash import actions, corrections, dedupe, nights, rechecker, store, tastes
 from stash.critic import fill_missing, verify
 from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
@@ -182,6 +183,34 @@ def check(event_id: str, youngest_age: int | None = None, x_user: str = Header("
     fill_missing(event, result)   # the flyer was silent, so take it from the listing
     store.save_event(x_user, event)
     return {**_card(event, x_user, youngest_age), "check": result.model_dump(mode="json")}
+
+
+class Fix(BaseModel):
+    title: str | None = Field(None, max_length=200)
+    start: datetime | None = None
+    venue: str | None = Field(None, max_length=200)
+    address: str | None = Field(None, max_length=200)
+    price_min: float | None = Field(None, ge=0)
+    price_max: float | None = Field(None, ge=0)
+    age_rule: AgeRule | None = None
+
+
+@router.get("/quality")
+def quality():
+    """What users have had to fix in what the reader saved (online eval readout)."""
+    return corrections.quality()
+
+
+@router.patch("/{event_id}")
+def fix(event_id: str, body: Fix, youngest_age: int | None = None, x_user: str = Header("guest")):
+    """The user corrects a field the reader got wrong."""
+    given = body.model_dump(exclude_unset=True)
+    if given.get("age_rule") is None:
+        given.pop("age_rule", None)
+    event, changed = corrections.apply(x_user, event_id, given)
+    if event is None:
+        raise HTTPException(status_code=404, detail="That event isn't in your stash.")
+    return {**_card(event, x_user, youngest_age), "changed": changed}
 
 
 @router.delete("/{event_id}")

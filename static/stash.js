@@ -149,6 +149,45 @@
     return new Date(event.start) < today;
   }
 
+  // Correct what the reader got wrong. Each changed field is recorded as an online eval.
+  function fixForm(event) {
+    const form = el("div", "fix");
+    const input = (label, type, value) => {
+      const box = el("label", "", label);
+      const i = el("input");
+      i.type = type; i.value = value ?? "";
+      box.append(i); form.append(box);
+      return i;
+    };
+    const title = input("Title", "text", event.title);
+    const start = input("When", "datetime-local", event.start ? event.start.slice(0, 16) : "");
+    const venue = input("Venue", "text", event.venue);
+    const cost = input("Price in $ (blank if not stated)", "number", event.price_min);
+    cost.min = "0"; cost.step = "1";
+    const ageBox = el("label", "", "Age");
+    const age = el("select");
+    Object.entries({ ...AGE_LABEL, not_stated: "Not stated" }).forEach(([k, v]) => { const o = el("option", "", v); o.value = k; age.append(o); });
+    age.value = event.age_rule;
+    ageBox.append(age); form.append(ageBox);
+    const row = el("div", "actions");
+    const save = el("button", "primary", "Save fix"), cancel = el("button", "", "Cancel");
+    cancel.onclick = () => form.remove();
+    row.append(save, cancel); form.append(row);
+    save.onclick = async () => {
+      const price = cost.value === "" ? null : Number(cost.value);
+      const body = { title: title.value.trim(), venue: venue.value.trim(), age_rule: age.value,
+        start: start.value ? start.value + ":00" : null, price_min: price,
+        price_max: price === null ? null : Math.max(price, event.price_max ?? price) };
+      try {
+        const r = await api(withAge(`/stash/${event.id}`), { method: "PATCH",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        say("", r.changed.length ? "Fixed. Thanks, that helps the reader get better." : "Nothing changed.");
+      } catch (err) { say("error", err.message); }
+      refresh();
+    };
+    return form;
+  }
+
   function card(item, isPending) {
     const { event, verdict } = item;
     const node = el("div", "card" + (isPast(event) ? " past" : "") + (isPending ? " pending" : ""));
@@ -157,7 +196,11 @@
     if (!isPending) {
       const remove = el("button", "plain", "Remove");
       remove.onclick = async () => { await api(`/stash/${event.id}`, { method: "DELETE" }); refresh(); };
-      top.append(remove);
+      const fixIt = el("button", "plain", "Fix");
+      fixIt.onclick = () => { if (!node.querySelector(".fix")) node.insertBefore(fixForm(event), node.children[2]); };
+      const buttons = el("span");
+      buttons.append(fixIt, remove);
+      top.append(buttons);
     }
     node.append(top, el("div", "verdict " + verdict.status, verdict.line));
 

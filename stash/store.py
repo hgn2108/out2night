@@ -160,3 +160,23 @@ def update_profile(user: str, fields: dict) -> None:
         _user_doc(user).set({"profile": fields}, merge=True)
     else:
         _mem_profile.setdefault(user, {}).update(fields)
+
+
+# Fixes users make to what the reader got wrong, across all users (online eval).
+CORRECTIONS = "out2night_corrections"
+_mem_corrections: list[dict] = []
+
+
+def add_correction(record: dict) -> None:
+    if _firestore():
+        _firestore().collection(CORRECTIONS).add(record)
+    else:
+        _mem_corrections.append(record)
+
+
+def list_corrections(limit: int = 500) -> list[dict]:
+    if _firestore():
+        from google.cloud import firestore
+        q = _firestore().collection(CORRECTIONS).order_by("at", direction=firestore.Query.DESCENDING)
+        return [d.to_dict() for d in q.limit(limit).stream()]
+    return list(reversed(_mem_corrections))[:limit]
