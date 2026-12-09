@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from llm import MODEL, client
 from schemas import Event, Verdict
 from stash.verdict import AGE_LABEL, now_nyc
+from tracing import observe
 
 # At full reasoning effort the search call runs past a minute. Low effort usually
 # takes 10 to 20 seconds but sometimes stalls, so a stalled search is retried once
@@ -53,6 +54,7 @@ fields. found is false if the report says no listing was found. Use null or not_
 anything the report does not state. start is ISO 8601 local time."""
 
 
+@observe(name="critic")
 def verify(event: Event) -> Verdict:
     """Return whether the event's date, price and age rule match its official listing."""
     checked_at = now_nyc()
@@ -79,6 +81,7 @@ def verify(event: Event) -> Verdict:
     )
 
 
+@observe(name="critic_search")
 def _search(event: Event) -> tuple[str, str]:
     date = f"{event.start:%A %B %d, %Y}" if event.start else event.date_text_raw
     prompt = SEARCH_PROMPT.format(title=event.title, venue=event.venue or event.neighborhood,
@@ -109,6 +112,7 @@ def _search(event: Event) -> tuple[str, str]:
     return response.text or "NOT FOUND", url
 
 
+@observe(name="critic_read")
 def _read(report: str) -> Listing | None:
     response = client().models.generate_content(
         model=MODEL,

@@ -9,6 +9,7 @@ from stash import actions, store
 from stash.critic import verify
 from stash.intake import IntakeError, extract_event
 from stash.verdict import now_nyc, verdict
+from tracing import observe
 
 router = APIRouter(prefix="/stash", tags=["stash"])
 
@@ -85,9 +86,19 @@ def resolve_action(action_id: str, decision: str, x_user: str = Header("guest"))
     action = store.pop_action(x_user, action_id)
     if action is None:
         raise HTTPException(status_code=404, detail="That action is no longer waiting.")
+    if action.get("trace_id"):
+        _record_decision(action, decision, langfuse_trace_id=action["trace_id"])
+    else:
+        _record_decision(action, decision)
     if decision == "reject":
         return {"status": "rejected", "action_id": action_id}
     return {"status": "approved", "action": action}
+
+
+@observe(name="approval")
+def _record_decision(action: dict, decision: str) -> dict:
+    """Put the user's decision in the trace next to the proposal it answers."""
+    return {"action_id": action["id"], "kind": action["kind"], "decision": decision}
 
 
 @router.post("/{event_id}/check")

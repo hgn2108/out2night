@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from llm import MODEL, client
 from schemas import Event
 from stash.verdict import AGE_LABEL, _price, now_nyc
+from tracing import current_trace_id, observe
 
 ActionKind = Literal["calendar", "group_text"]
 
@@ -25,13 +26,21 @@ class Action(BaseModel):
     summary: str          # one line shown above the payload
     payload: str          # exactly what will be written or sent
     filename: str = ""
+    trace_id: str = ""    # so the approval is recorded in the same trace as the proposal
 
 
+@observe(name="propose_action")
 def propose(kind: ActionKind, events: list[Event], youngest_age: int | None = None) -> Action:
     """Build the action and its payload without running it."""
     if not events:
         raise ValueError("Pick at least one event.")
     ids = [e.id for e in events]
+    action = _build(kind, events, ids, youngest_age)
+    action.trace_id = current_trace_id()
+    return action
+
+
+def _build(kind: ActionKind, events: list[Event], ids: list[str], youngest_age: int | None) -> Action:
     if kind == "calendar":
         undated = [e.title for e in events if e.start is None]
         if undated:
@@ -81,6 +90,7 @@ the day and time, the place, the price and the age rule. Use only the facts give
 says "not stated", say that someone should check it."""
 
 
+@observe(name="draft_group_text")
 def _group_text(events: list[Event], youngest_age: int | None) -> str:
     facts = []
     for e in events:

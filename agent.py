@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 
 from tools import TOOLS
+from tracing import observe
 
 SYSTEM_PROMPT = """You are Bite Buddy, an NYC food-finding assistant for young,
 indecisive diners. Be quick: don't interrogate the user.
@@ -50,6 +51,7 @@ def _get_chat(session_id: str):
     return _sessions[session_id]
 
 
+@observe(name="chat_turn")
 def run_turn(session_id: str, message: str) -> tuple[str, list[dict]]:
     """Send one user message; return (reply_text, tool_calls)."""
     chat = _get_chat(session_id)

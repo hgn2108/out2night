@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from llm import MODEL, client
 from schemas import Event
+from tracing import observe
 
 NYC = ZoneInfo("America/New_York")
 MAX_PAGE_BYTES = 500_000
@@ -70,6 +71,7 @@ drink minimums, RSVP rules and time-limited prices in price_note.
 - confidence: 0 to 1, how sure you are that title, date and price are read correctly."""
 
 
+@observe(name="extract_event", capture_input=False)
 def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
                   url: str = "", text: str = "", today: date | None = None) -> Event:
     """Extract one Event from exactly one of image, url or text.
