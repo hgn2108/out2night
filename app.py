@@ -9,10 +9,12 @@ from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from agent import run_turn  
+from agent import run_turn  # noqa: E402
+from stash.api import router as stash_router  # noqa: E402
 
 app = FastAPI(title="NYC Food Agent")
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.include_router(stash_router)
 
 
 class ChatRequest(BaseModel):

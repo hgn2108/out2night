@@ -1,7 +1,7 @@
 """Per-user stash of saved events. Owner: Person B.
 
-Stub: serves fixture stash items from memory so Lane A can plan against it.
-Replace with Firestore.
+In memory for now, to be replaced with Firestore. The "grader" user starts with
+the fixture stash so the planner and the README tasks have something to work on.
 """
 
 import json
@@ -10,12 +10,14 @@ from pathlib import Path
 from schemas import Event
 
 _FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
+SEEDED_USER = "grader"
 _mem: dict[str, list[Event]] = {}
 
 
 def _load(user: str) -> list[Event]:
     if user not in _mem:
-        _mem[user] = [Event(**e) for e in json.loads(_FIXTURES.read_text())]
+        seed = json.loads(_FIXTURES.read_text()) if user == SEEDED_USER else []
+        _mem[user] = [Event(**e) for e in seed]
     return _mem[user]
 
 

@@ -1,12 +1,174 @@
-"""Turn a shared screenshot, flyer, link or caption into an Event. Owner: Person B.
+"""Turn a shared screenshot, flyer, link or caption into an Event. Owner: Person B."""
 
-Stub: raises until the multimodal extraction is in.
-"""
+import html
+import ipaddress
+import re
+import socket
+import uuid
+from datetime import datetime
+from typing import Literal
+from urllib.parse import urljoin, urlparse
+from zoneinfo import ZoneInfo
 
+import requests
+from google.genai import types
+from pydantic import BaseModel
+
+from llm import MODEL, client
 from schemas import Event
+
+NYC = ZoneInfo("America/New_York")
+MAX_PAGE_BYTES = 500_000
+
+
+class IntakeError(Exception):
+    """The shared item could not be read as an event. The message is shown to the user."""
+
+
+class Extracted(BaseModel):
+    is_event: bool
+    title: str
+    date_text_raw: str
+    start: str | None
+    venue: str
+    address: str
+    neighborhood: str
+    borough: str
+    price_min: float | None
+    price_max: float | None
+    price_note: str
+    age_rule: Literal["all_ages", "18_plus", "21_plus", "not_stated"]
+    age_evidence_quote: str
+    category: str
+    vibe_tags: list[str]
+    source_name: str
+    evidence_quote: str
+    confidence: float
+
+
+PROMPT = """You read event flyers, social media screenshots and event pages for a \
+night-out planner in New York City. Fill the fields using only what the source says.
+
+Today is {today}.
+
+Rules:
+- Never guess. If the source does not state something, leave the string empty or the number null.
+- is_event is false when the source is not about a specific event someone could attend.
+- date_text_raw: the date and time exactly as written.
+- start: the event start as ISO 8601 local time (YYYY-MM-DDTHH:MM:SS). Resolve weekdays and \
+dates without a year to the next occurrence on or after today. Null if there is no date, or \
+no way to tell which day is meant. If only the time is missing, use 00:00:00.
+- price_min and price_max: ticket or cover price in dollars. Free is 0. Put fees, door price, \
+drink minimums, RSVP rules and time-limited prices in price_note.
+- age_rule: 21_plus, 18_plus or all_ages only when the source says so in words such as \
+"21+", "18 and over" or "all ages". A bar, club or alcohol alone is not evidence: use not_stated.
+- age_evidence_quote: the exact words that state the age rule, or empty.
+- neighborhood and borough: only if stated, or if the venue address makes them certain.
+- source_name: the account handle or site that posted it, if visible.
+- evidence_quote: the exact line the title and date were read from.
+- vibe_tags: up to four short lowercase tags.
+- confidence: 0 to 1, how sure you are that title, date and price are read correctly."""
 
 
 def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
                   url: str = "", text: str = "") -> Event:
     """Extract one Event from exactly one of image, url or text."""
-    raise NotImplementedError("stash intake is not built yet")
+    if sum(bool(x) for x in (image, url, text)) != 1:
+        raise IntakeError("Share one thing at a time: a screenshot, a link or some text.")
+
+    if image:
+        parts = [types.Part.from_bytes(data=image, mime_type=mime_type)]
+        source_type = "screenshot"
+    elif url:
+        parts = [types.Part.from_text(text=_read_page(url))]
+        source_type = "link"
+    else:
+        parts = [types.Part.from_text(text=text)]
+        source_type = "text"
+
+    today = datetime.now(NYC).strftime("%A, %B %d, %Y")
+    response = client().models.generate_content(
+        model=MODEL,
+        contents=parts,
+        config=types.GenerateContentConfig(
+            system_instruction=PROMPT.format(today=today),
+            response_mime_type="application/json",
+            response_schema=Extracted,
+            temperature=0,
+        ),
+    )
+    got: Extracted | None = response.parsed
+    if got is None or not got.is_event or not got.title:
+        if url:
+            raise IntakeError("I couldn't read an event from that link. "
+                              "Send a screenshot of the post instead.")
+        raise IntakeError("I couldn't find an event in that. Try a clearer screenshot.")
+
+    fields = got.model_dump(exclude={"is_event", "start"})
+    return Event(
+        id=uuid.uuid4().hex[:12],
+        start=_parse_start(got.start),
+        source_type=source_type,
+        source_url=url,
+        **fields,
+    )
+
+
+def _parse_start(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+def _read_page(url: str) -> str:
+    """Fetch a public page and return its title, description and visible text."""
+    try:
+        body = _fetch(url)
+    except requests.RequestException:
+        body = ""
+    meta = {}
+    for prop in ("og:title", "og:description", "og:site_name"):
+        m = re.search(rf'<meta[^>]+property=["\']{prop}["\'][^>]+content=["\']([^"\']*)', body, re.I)
+        if m:
+            meta[prop] = html.unescape(m.group(1))
+    visible = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", body)
+    visible = html.unescape(re.sub(r"(?s)<[^>]+>", " ", visible))
+    visible = re.sub(r"\s+", " ", visible).strip()[:6000]
+
+    # Instagram and TikTok serve a login wall to servers, so there is nothing to read.
+    if len(visible) < 200 and "og:description" not in meta:
+        raise IntakeError("I couldn't read that link. Send a screenshot of the post instead.")
+    lines = [f"URL: {url}"] + [f"{k}: {v}" for k, v in meta.items()] + [visible]
+    return "\n".join(lines)
+
+
+def _fetch(url: str, hops: int = 3) -> str:
+    for _ in range(hops):
+        _check_public(url)
+        r = requests.get(url, timeout=8, stream=True, allow_redirects=False,
+                         headers={"User-Agent": "Mozilla/5.0 (compatible; event-reader)"})
+        if r.is_redirect and r.headers.get("location"):
+            url = urljoin(url, r.headers["location"])
+            continue
+        if r.status_code != 200:
+            return ""
+        raw = r.raw.read(MAX_PAGE_BYTES, decode_content=True)
+        return raw.decode(r.encoding or "utf-8", errors="ignore")
+    return ""
+
+
+def _check_public(url: str) -> None:
+    """Refuse links that point inside the server's own network."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise IntakeError("That doesn't look like a web link.")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, None)
+    except socket.gaierror:
+        raise IntakeError("I couldn't reach that link.")
+    for info in infos:
+        if not ipaddress.ip_address(info[4][0]).is_global:
+            raise IntakeError("That doesn't look like a public web link.")
