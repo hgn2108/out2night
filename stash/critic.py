@@ -4,6 +4,8 @@ The extractor reads what a flyer says. The critic searches the web for the
 event's own listing and reports where the two disagree.
 """
 
+import logging
+import time
 from datetime import datetime
 from typing import Literal
 
@@ -19,6 +21,8 @@ from stash.verdict import AGE_LABEL, now_nyc
 TIMEOUT = types.HttpOptions(timeout=60_000)
 SEARCH_EFFORT = types.ThinkingConfig(thinking_level="low")
 READ_EFFORT = types.ThinkingConfig(thinking_level="minimal")
+
+log = logging.getLogger("uvicorn.error")
 
 SEARCH_PROMPT = """Find the official listing or ticket page for this event in New York City.
 
@@ -51,10 +55,12 @@ anything the report does not state. start is ISO 8601 local time."""
 def verify(event: Event) -> Verdict:
     """Return whether the event's date, price and age rule match its official listing."""
     checked_at = now_nyc()
+    started = time.monotonic()
     try:
         report, url = _search(event)
         listing = _read(report)
     except Exception:
+        log.exception("critic failed for %s after %.1fs", event.id, time.monotonic() - started)
         return Verdict(event_id=event.id, status="unverified", checked_at=checked_at,
                        diffs=["I couldn't check the listing just now. Try again."])
     if listing is None or not listing.found:
