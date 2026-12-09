@@ -1,4 +1,5 @@
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -26,10 +27,23 @@ from schemas import Itinerary  # noqa: E402
 from stash import store  # noqa: E402
 from stash.intake import IntakeError, extract_event  # noqa: E402
 from stash.api import router as stash_router  # noqa: E402
+from stash.mcp_server import server as mcp_server  # noqa: E402
 
 MAX_REMOVED_SHOWN = 8
 
-app = FastAPI(title="Out Tonight NYC")
+# The stash as an MCP server at /mcp (stateless, so it works across Cloud Run instances).
+mcp_app = mcp_server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True,
+                                         json_response=True, host="0.0.0.0")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    async with mcp_server.session_manager.run():
+        yield
+
+
+app = FastAPI(title="Out Tonight NYC", lifespan=lifespan)
+app.router.routes.extend(mcp_app.routes)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(stash_router)
 

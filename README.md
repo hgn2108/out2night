@@ -39,6 +39,10 @@ TODO (Person A): steps and what you should see.
 6. On a plan, click **Text the group the plan**. The message waiting for approval names the dinner spot and the event in order.
 7. In **Who's coming and where from**, enter one friend per line, for example `Ana: Astoria`, `Ben: Upper West Side`, `Cy: Bay Ridge`, then click outside the box. Each plan now lists everyone's subway or bus time there and home, with the lines to take. A trip over an hour, or a late ride home with no good transit, is flagged (Cy from Bay Ridge to Native Harlem is about 80 minutes).
 
+### Also: use the stash from Claude or Cursor (MCP)
+
+The stash is also an MCP server at `https://out2night-343981342907.us-east1.run.app/mcp` (streamable HTTP, no sign-in). In Claude, go to **Settings > Connectors > Add custom connector** and paste that URL; in Cursor, add it under `mcpServers` with `"url"`. Then ask, for example, "What's in the grader stash this weekend? The youngest of us is 21." or "Plan Friday from the grader stash." Tools: `my_stash`, `add_to_stash`, `night_plans`, `check_event`. Texting the group and calendar files are left out on purpose, since they need the approval step in the web app.
+
 ## Concepts and where they live
 
 | Concept | Group | File |
@@ -49,6 +53,7 @@ TODO (Person A): steps and what you should see.
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
 | Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
 | Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle), `stash/tastes.py` (what you tend to save, weighted toward events you acted on, plus your youngest age, budget and friends' starting areas; `GET /stash/profile`) |
+| Our own MCP server | Coding Agents | `stash/mcp_server.py`, mounted in `app.py` at `/mcp`: the stash, night plans and listing checks as tools any MCP client can call |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
 | Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
 | Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
