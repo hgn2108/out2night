@@ -22,6 +22,7 @@ from tracing import observe
 NYC = ZoneInfo("America/New_York")
 MAX_PAGE_BYTES = 500_000
 MAX_EVENTS = checks.MAX_READ
+RETRY = types.HttpRetryOptions(attempts=5, initial_delay=3, max_delay=30, http_status_codes=[429, 500, 503])
 
 
 class IntakeError(Exception):
@@ -50,10 +51,14 @@ class Extracted(BaseModel):
     source_name: str
     evidence_quote: str
     confidence: float
+    doubts: list[str]       # anything read with less than full certainty
 
 
 class Flyer(BaseModel):
     is_event: bool
+    posted_by: str          # account that posted it, if the screenshot shows one
+    sponsored: bool         # marked as an ad or sponsored post
+    more_slides: bool       # a carousel with slides this screenshot does not show
     roundup_by: str         # account that compiled other organizers' events, if it is a roundup
     listed_count: int       # items the post lists, events or not
     events: list[Extracted]
@@ -67,6 +72,16 @@ Today is {today}.
 Rules:
 - Never guess. If the source does not state something, leave the string empty or the number null.
 - is_event is false when the source is not about a specific event someone could attend.
+- Screenshots of a social post: read the whole screen, not just the flyer. The caption, the \
+location tag under the account name and tagged @handles can fill what the flyer leaves out \
+(a venue from "@sobsnyc", an address, a time, a price, the city). When the flyer and the caption \
+disagree, use the flyer and say so in doubts. Likes, comments, buttons and the phone's status \
+bar are not event details.
+- posted_by: the account that posted it. sponsored: true when the post is marked "Ad", \
+"Sponsored" or "Paid partnership". An ad for a specific event is still an event.
+- more_slides: true when a counter such as "1/5" or carousel dots show slides that are not in \
+the screenshot.
+- Tours and sales in several cities: one entry per city and date, with city set on each.
 - events: one entry per separate event. A flyer for a series, tour or weekly night with several \
 dates, or a list of different shows, has one entry per date or show. One show with several \
 performers is one event.
@@ -78,11 +93,12 @@ use it and set date_from_header to true. A shared city in the heading applies to
 - roundup_by is empty when the organizer is posting its own event or events.
 - listed_count: how many items the post lists, including ones that are not events or are cut off.
 - Per item, is_event is false for restaurants, bars or shops with no specific event, products, \
-giveaways, ads and sponsored posts. cut_off is true when the item runs off the edge of the \
+giveaways and ads for things that are not events. cut_off is true when the item runs off the edge of the \
 screenshot so part of it is missing.
 - date_text_raw: the date and time exactly as written.
 - start: the event start as ISO 8601 local time (YYYY-MM-DDTHH:MM:SS). Resolve weekdays and \
-dates without a year to the next occurrence on or after today. Null if there is no date, or \
+dates without a year to the next occurrence on or after today, except a date less than two \
+months before today: that is this year's date, already past. Null if there is no date, or \
 no way to tell which day is meant. If only the time is missing, use 00:00:00. For one event \
 that runs over a range of dates (a market, exhibit, pop-up or festival), it is one entry: set \
 start to the next day it is open on or after today, and keep the whole range in date_text_raw.
@@ -97,7 +113,12 @@ assume New York.
 - source_name: the account handle or site that posted it, if visible.
 - evidence_quote: the exact line the title and date were read from.
 - vibe_tags: up to four short lowercase tags.
-- confidence: 0 to 1, how sure you are that title, date and price are read correctly."""
+- confidence: 0 to 1, how sure you are that title, date and price are read correctly.
+- doubts: one short line for each detail you are unsure of that could send someone to the wrong \
+place, day or time, or the wrong price or age rule: a time written "7-12AM", a venue you had to \
+infer, or a detail the caption and flyer disagree on. A detail that is simply missing is not a \
+doubt: leave its field empty. Neither is a year resolved by the rule above, or text that is \
+partly covered but still readable. Usually empty."""
 
 
 def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
@@ -135,6 +156,7 @@ def extract_events(*, image: bytes | None = None, mime_type: str = "image/png",
             response_mime_type="application/json",
             response_schema=Flyer,
             temperature=0,
+            http_options=types.HttpOptions(retry_options=RETRY),
         ),
     )
     got: Flyer | None = response.parsed
@@ -149,11 +171,14 @@ def extract_events(*, image: bytes | None = None, mime_type: str = "image/png",
     for i, item in enumerate(found[:MAX_EVENTS]):
         event = Event(id=uuid.uuid4().hex[:12], start=_parse_start(item.start), source_type=source_type,
                       source_url=url, **item.model_dump(exclude={"start", "is_event", "cut_off",
-                                                                  "date_from_header"}))
+                                                                  "date_from_header", "doubts"}))
+        if not event.source_name:
+            event.source_name = got.posted_by
         checks.roundup(event, got.roundup_by, i, len(found), max(got.listed_count, len(found)),
                        cut_off=item.cut_off, date_from_header=item.date_from_header)
+        checks.post(event, got.posted_by if got.sponsored else "", got.more_slides, item.doubts)
         events.append(checks.run(event, today))
-    return events
+    return checks.keep_nyc(events)
 
 
 def _parse_start(value: str | None) -> datetime | None:

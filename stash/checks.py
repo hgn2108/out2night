@@ -61,6 +61,27 @@ def roundup(event: Event, roundup_by: str, index: int, events: int, listed: int,
                       "not from this item.")
 
 
+def post(event: Event, ad_by: str, more_slides: bool, doubts: list[str]) -> None:
+    """Notes from the post around the flyer: ads, hidden slides, and what the reader was unsure of."""
+    if ad_by:
+        event.intake_notes.append(f"From an ad by {ad_by}.")
+    if more_slides:
+        event.intake_notes.append("The post has more slides than this screenshot shows.")
+    for doubt in doubts[:3]:
+        _doubt(event, doubt.strip().rstrip(".") + ".")
+
+
+def keep_nyc(events: list[Event]) -> list[Event]:
+    """A tour or sale in several cities: keep the New York dates, drop the rest."""
+    here = [e for e in events if in_nyc(e)]
+    away = sorted({e.city for e in events if not in_nyc(e)})
+    if not here or not away:
+        return events
+    for event in here:
+        event.intake_notes.append(f"Also listed in {', '.join(away)}; I kept the New York date.")
+    return here
+
+
 def in_nyc(event: Event) -> bool:
     return not event.city or event.city.strip().lower() in NYC_PLACES or event.borough in BOROUGHS
 

@@ -20,7 +20,7 @@ from pathlib import Path
 import tracing
 from schemas import Event
 from stash.checks import in_nyc
-from stash.intake import IntakeError, extract_events
+from stash.intake import extract_events
 
 ROOT = Path(__file__).parent.parent
 LABELS = ROOT / "evals" / "flyer_labels.csv"
@@ -87,10 +87,11 @@ def main() -> None:
         image = (FLYERS / file).read_bytes()
         mime = mimetypes.guess_type(file)[0] or "image/png"
         for run in range(args.runs):
+            error = "no matching event"
             try:
                 events = extract_events(image=image, mime_type=mime,
                                         today=date.fromisoformat(labels[0]["today"]))
-            except IntakeError as e:
+            except Exception as e:   # an API error counts as a miss, not a crash
                 events, error = [], str(e)
             used: set[str] = set()
             for i, label in enumerate(labels):
