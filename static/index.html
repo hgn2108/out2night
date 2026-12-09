@@ -3,165 +3,251 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NYC Food Hunter</title>
+  <title>Out Tonight NYC</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Lato:wght@400;700&display=swap" rel="stylesheet">
   <style>
-    body { font-family: "Lato", sans-serif; max-width: 700px; margin: 2rem auto; padding: 0 1rem 6rem; background: #81D4FA; color: black; }
-    
-    h1, h1 + p { text-align: center; }
-    
-    #log { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; min-height: 300px; background: #E1F5FE; }
-    .user { text-align: right; margin: .5rem 0; }
-    .bot { margin: .5rem 0; white-space: pre-wrap; }
-    .bot { font-family: "Lora", Georgia, serif; line-height: 1.6; }
-    details { font-size: .8rem; color: #555; margin: .25rem 0; }
-    h1 {font-family: "Playfair Display", serif;font-size: 2.6rem; font-weight: 700; letter-spacing: .5px;margin-bottom: .25rem;}
-    form {
-      position: fixed; bottom: 0; left: 0; right: 0;
-      display: flex; gap: .5rem;
-      max-width: 700px; margin: 0 auto; padding: 1rem;
-      background: #81D4FA;
+    :root {
+      --bg: #81D4FA; --panel: #E1F5FE; --card: #ffffff; --ink: #0b1d2a;
+      --muted: #4a5a66; --line: #c7dbe6; --navy: #0D3B66; --star: #b7791f;
+      --ok: #1e7a46; --warn: #a15c00; --bad: #a12a2a;
     }
-    input, button {
-      padding: .6rem 1rem; font-size: 1rem; font-family: inherit;
-      background: #E1F5FE; color: black;
-      border: 1px solid #ccc; border-radius: 8px;
-    }
+    * { box-sizing: border-box; }
+    body { font-family: "Lato", sans-serif; max-width: 760px; margin: 0 auto; padding: 0 1rem 11rem;
+           background: var(--bg); color: var(--ink); }
+    h1 { font-family: "Playfair Display", serif; font-size: 2.4rem; text-align: center; margin: 2rem 0 .25rem; }
+    .tagline { text-align: center; margin: 0 0 1.25rem; color: var(--muted); }
+    .toolbar { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+
+    #log { border: 1px solid var(--line); border-radius: 10px; padding: 1rem; min-height: 320px; background: var(--panel); }
+    #welcome { min-height: 280px; display: flex; align-items: center; justify-content: center; text-align: center;
+               padding: 0 2rem; font-family: "Playfair Display", serif; font-size: 1.3rem; line-height: 1.5; color: var(--muted); }
+    .user { text-align: right; margin: .75rem 0; }
+    .user span { display: inline-block; background: var(--navy); color: white; padding: .5rem .85rem; border-radius: 14px 14px 2px 14px; max-width: 80%; }
+    .bot { margin: .75rem 0; white-space: pre-wrap; line-height: 1.55; }
+    .thinking { color: var(--muted); font-style: italic; }
+
+    /* how the answer was made: route, sources, effort */
+    .trace { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+    .pill { font-size: .75rem; padding: .15rem .55rem; border-radius: 999px; background: white; border: 1px solid var(--line); color: var(--muted); }
+    .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+    details.debug { font-size: .8rem; color: var(--muted); margin: .25rem 0; }
+    details.debug pre { white-space: pre-wrap; background: white; padding: .5rem; border-radius: 6px; }
+
+    /* itinerary cards */
+    .cards { display: grid; gap: .75rem; margin: .5rem 0; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; box-shadow: 0 2px 6px rgba(13,59,102,.08); }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+    .card-label { font-family: "Playfair Display", serif; font-size: 1.15rem; font-weight: 700; }
+    .card-total { font-weight: 700; white-space: nowrap; }
+    .card-total small { font-weight: 400; color: var(--muted); }
+    .reason { margin: .35rem 0 .6rem; color: var(--muted); }
+    .stops { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--line); }
+    .stop { position: relative; padding: .35rem 0 .45rem 1rem; }
+    .stop::before { content: ""; position: absolute; left: -6px; top: .75rem; width: 10px; height: 10px; border-radius: 50%; background: var(--navy); }
+    .stop.dinner::before { background: #f4a261; }
+    .stop-top { display: flex; justify-content: space-between; gap: 1rem; }
+    .stop-time { color: var(--muted); font-size: .85rem; margin-right: .4rem; }
+    .stop-title { font-weight: 700; }
+    .stop-cost { white-space: nowrap; }
+    .stop-detail { font-size: .85rem; color: var(--muted); margin-top: .15rem; overflow-wrap: anywhere; }
+    .stop-detail a { color: var(--navy); }
+    .badge { display: inline-block; font-size: .7rem; padding: .05rem .45rem; border-radius: 999px; margin-left: .35rem; vertical-align: middle; }
+    .badge.stash { background: #fdf0d5; color: var(--star); border: 1px solid #f0d9a8; }
+    .badge.sample { background: #eee; color: #666; border: 1px solid #ddd; }
+
+    .removed, .notes { margin: .5rem 0; font-size: .9rem; }
+    .removed summary { cursor: pointer; color: var(--bad); }
+    .removed ul { margin: .35rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+    .notes { color: var(--muted); font-style: italic; }
+
+    form { position: fixed; bottom: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: .5rem;
+           max-width: 760px; margin: 0 auto; padding: 1rem; background: var(--bg); }
+    input, button { padding: .6rem 1rem; font-size: 1rem; font-family: inherit; background: var(--panel); color: var(--ink);
+                    border: 1px solid var(--line); border-radius: 8px; }
     input { flex: 1; }
-    button { cursor: pointer; }
+    button { cursor: pointer; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; font-size: .85rem; }
     button:hover { background: white; }
-    h1 + p::after {
-  content: ""; display: block; width: 60px; height: 1px;
-  background: currentColor; margin: 1rem auto 0; opacity: .5;}
-  button { text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; font-size: .85rem; }
-  #welcome {
-  min-height: 300px;
-  display: flex; align-items: center; justify-content: center;
-  text-align: center; padding: 0 2rem;
-  font-family: "Playfair Display", serif; font-size: 1.4rem; line-height: 1.5;
-  color: #555;
-}
-  form { flex-wrap: wrap; }
-
-    /* Suggestion bubbles */
-    .chips {
-      width: 100%;
-      display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem;
-    }
-    .chip {
-      border-radius: 999px;            /* fully rounded pill shape */
-      padding: .45rem 1rem;
-      background: #E1F5FE; border: 1px solid #ccc; color: black;
-      font-size: .9rem; font-weight: 400;
-      text-transform: none; letter-spacing: normal;   
-      cursor: pointer;
-    }
-    .chip:hover { background: white; }
-    
-    input, button { font-family: "Lora", Georgia, serif; }
-       
-    .side {
-      position: fixed; top: 2rem; bottom: 2rem;
-      width: calc((100vw - 700px) / 2 - 3rem); max-width: 260px;
-      display: flex; flex-direction: column; justify-content: center; gap: 1rem;
-    }
-    .side.left  { right: calc(50% + 350px + 1.5rem); }
-    .side.right { left:  calc(50% + 350px + 1.5rem); }
-    .side img {
-      width: 100%; flex: 1; min-height: 0;
-      object-fit: cover;                 /* crop to fill without stretching */
-      border-radius: 16px;
-      box-shadow: 0 6px 18px rgba(13, 59, 102, .18);
-    }
-
-    /* Hide the photos when the window is too narrow (phones, small laptops) */
-    @media (max-width: 1100px) { .side { display: none; } }
-        /* Title spacing + divider line underneath */
-    h1 {
-      text-align: center;
-      margin: 2.5rem 0 0;
-    }
-    h1::after {
-      content: "";
-      display: block;
-      width: 80px; height: 2px;
-      background: #0D3B66;          /* navy line; use black if you prefer */
-      opacity: .6;
-      margin: 1.25rem auto 2rem;    /* space above the line, then space before the chat box */
-    }
-        .toolbar { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+    button:disabled { opacity: .5; cursor: wait; }
+    .chips { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+    .chip { border-radius: 999px; padding: .4rem .9rem; font-size: .85rem; font-weight: 400; text-transform: none; letter-spacing: normal; }
   </style>
 </head>
 <body>
-    <aside class="side left">
-    <img src="/static/images/indian.png" alt="Indian curries with naan and rice">
-    <img src="/static/images/thai.png" alt="Thai dishes on a table">
-    <img src="/static/images/sushi.png" alt="Sushi platter">
-  </aside>
-  <aside class="side right">
-    <img src="/static/images/italian.png" alt="Pizza, steak and pasta">
-    <img src="/static/images/cafe.png" alt="Cozy NYC restaurant interior">
-    <img src="/static/images/tacos.png" alt="Restaurant dish">
-  </aside>
-  <h1>NYC Food Hunter</h1>
-    <div class="toolbar">
-    <button type="button" id="newChat">New chat</button>
-  </div>
-    <div id="log">
+  <h1>Out Tonight NYC</h1>
+  <p class="tagline">Plans for a night out that fit everyone's age and budget.</p>
+  <div class="toolbar"><button type="button" id="newChat">New chat</button></div>
+
+  <div id="log">
     <div id="welcome">
-      <p>Can't decide where to eat? Tell me what you're craving, which borough you're in, and your budget.</p>
+      <p>Tell me who's going, how old everyone is, your budget and the day.
+         I'll build two or three plans with an event and dinner, starting from what you've saved.</p>
     </div>
   </div>
-   <form id="f">
+
+  <form id="f">
     <div class="chips">
-      <button type="button" class="chip">Cheap ramen near Columbia</button>
-      <button type="button" class="chip">Date night in the West Village</button>
-      <button type="button" class="chip">Best pizza in Brooklyn under $20</button>
-      <button type="button" class="chip">Surprise me in Queens</button>
+      <button type="button" class="chip">21+ comedy in Brooklyn under $30 this Friday</button>
+      <button type="button" class="chip">4 of us, one is 20, $40 each, Saturday</button>
+      <button type="button" class="chip">What's in my stash?</button>
+      <button type="button" class="chip">Something free tonight</button>
     </div>
-    <input id="msg" placeholder="e.g. cheap ramen near Columbia" autocomplete="off">
-    <button>Send</button>
+    <input id="msg" placeholder="e.g. 3 of us, all 19, $25 each, Friday in Bushwick" autocomplete="off">
+    <button id="send">Send</button>
   </form>
+
 <script>
-let sessionId = null;
 const log = document.getElementById("log");
-let chatId = 0;                       
-const startHTML = log.innerHTML;     
+const startHTML = log.innerHTML;
+const URL_RE = /(https?:\/\/[^\s·]+)/g;
+let sessionId = null;
+let chatId = 0;
+
+// Build elements with textContent only: event titles come from the web and must never run as HTML.
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function withLinks(text) {
+  const span = el("span");
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    span.append(text.slice(last, m.index));
+    const a = el("a", "", /google\.com\/maps|maps\.google/.test(m[0]) ? "map" : "source");
+    a.href = m[0]; a.target = "_blank"; a.rel = "noopener";
+    span.append(a);
+    last = m.index + m[0].length;
+  }
+  span.append(text.slice(last));
+  return span;
+}
+
+function money(n) { return "$" + Number(n).toFixed(2); }
+
+function when(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);   // naive NYC time from the server; shown as written
+  return d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function add(cls, text) {
+  const d = el("div", cls);
+  if (cls === "user") d.append(el("span", "", text)); else d.textContent = text;
+  log.append(d);
+  d.scrollIntoView({ block: "end" });
+  return d;
+}
+
+function trace(data) {
+  const box = el("div", "trace");
+  if (data.route) box.append(el("span", "pill", "route: " + data.route));
+  for (const [name, status] of Object.entries(data.sources || {})) {
+    const kind = /^(ok|cached)/.test(status) ? "ok" : /^skipped|added/.test(status) ? "warn" : "bad";
+    box.append(el("span", "pill " + kind, name + ": " + status));
+  }
+  if (data.effort) box.append(el("span", "pill", "effort: " + data.effort.level + " (" + data.effort.why + ")"));
+  return box;
+}
+
+function debug(data) {
+  const d = el("details", "debug");
+  d.append(el("summary", "", "How this answer was made"));
+  d.append(el("pre", "", JSON.stringify({ tool_calls: data.tool_calls, constraints: data.constraints }, null, 2)));
+  return d;
+}
+
+function card(plan) {
+  const c = el("div", "card");
+  const head = el("div", "card-head");
+  head.append(el("div", "card-label", plan.label));
+  const total = el("div", "card-total", money(plan.total_per_person) + " ");
+  total.append(el("small", "", "per person"));
+  head.append(total);
+  c.append(head, el("p", "reason", plan.reason));
+
+  const ul = el("ul", "stops");
+  for (const s of plan.stops) {
+    const li = el("li", "stop " + s.kind);
+    const top = el("div", "stop-top");
+    const left = el("div");
+    if (s.start) left.append(el("span", "stop-time", when(s.start)));
+    left.append(el("span", "stop-title", s.title.replace(/^Fixture:\s*/, "")));
+    if (s.from_stash) left.append(el("span", "badge stash", "★ from your stash"));
+    if (/^Fixture:/.test(s.title)) left.append(el("span", "badge sample", "sample data"));
+    top.append(left, el("span", "stop-cost", money(s.cost_per_person)));
+    li.append(top);
+    if (s.detail) {
+      const det = el("div", "stop-detail");
+      det.append(withLinks(s.detail));
+      li.append(det);
+    }
+    ul.append(li);
+  }
+  c.append(ul);
+  return c;
+}
+
+function renderAnswer(data) {
+  const wrap = el("div", "bot-wrap");
+  wrap.append(trace(data));
+  const plans = data.itineraries || [];
+  if (plans.length) {
+    const cards = el("div", "cards");
+    plans.forEach(p => cards.append(card(p)));
+    wrap.append(cards);
+    if (data.removed && data.removed.length) {
+      const r = el("details", "removed");
+      r.append(el("summary", "", "Removed " + data.removed.length + " option" + (data.removed.length > 1 ? "s" : "") + " that didn't fit"));
+      const ul = el("ul");
+      data.removed.forEach(line => ul.append(el("li", "", line.replace(/Fixture:\s*/g, ""))));
+      r.append(ul);
+      wrap.append(r);
+    }
+    (data.notes || []).forEach(n => wrap.append(el("p", "notes", n)));
+  } else {
+    wrap.append(el("div", "bot", data.response));
+  }
+  wrap.append(debug(data));
+  log.append(wrap);
+  wrap.scrollIntoView({ block: "start", behavior: "smooth" });
+}
 
 document.getElementById("newChat").onclick = () => {
-  chatId++;                          
-  sessionId = null;                   
-  log.innerHTML = startHTML;          
-  const input = document.getElementById("msg");
-  input.value = "";
-  input.focus();
+  chatId++; sessionId = null; log.innerHTML = startHTML;
+  const input = document.getElementById("msg"); input.value = ""; input.focus();
 };
-function add(cls, text) {
-  const d = document.createElement("div"); d.className = cls; d.textContent = text; log.appendChild(d);
-}
+
 document.getElementById("f").onsubmit = async (e) => {
   e.preventDefault();
-    const myChat = chatId;
+  const myChat = chatId;
   const input = document.getElementById("msg");
+  const send = document.getElementById("send");
   const message = input.value.trim(); if (!message) return;
   document.getElementById("welcome")?.remove();
   input.value = ""; add("user", message);
-  const res = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, session_id: sessionId }) });
-  const data = await res.json();
-    if (myChat !== chatId) return;  
-  if (!res.ok) { add("bot", "Error: " + data.detail); return; }
-  sessionId = data.session_id;
-  for (const t of data.tool_calls) {
-    const d = document.createElement("details");
-    d.innerHTML = `<summary>🔧 ${t.name}</summary><pre></pre>`;
-    d.querySelector("pre").textContent = JSON.stringify({ args: t.args, result: t.result }, null, 2);
-    log.appendChild(d);
+  const waiting = add("bot thinking", "Checking events, ages and budgets…");
+  send.disabled = true;
+  try {
+    const res = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, session_id: sessionId }) });
+    const data = await res.json();
+    if (myChat !== chatId) return;
+    waiting.remove();
+    if (!res.ok) { add("bot", "Error: " + data.detail); return; }
+    sessionId = data.session_id;
+    renderAnswer(data);
+  } catch (err) {
+    waiting.remove();
+    add("bot", "Couldn't reach the server. Try again in a moment.");
+  } finally {
+    send.disabled = false;
   }
-  add("bot", data.response);
 };
+
 document.querySelectorAll(".chip").forEach((chip) => {
   chip.onclick = () => {
     document.getElementById("msg").value = chip.textContent;
