@@ -1,0 +1,209 @@
+// Stash drawer: share a screenshot, link or caption, see the verdict, keep a saved list.
+// Self-contained so it can sit on top of any page. Other scripts can read the
+// current user with window.Stash.user() and listen for the "stash:changed" event.
+(function () {
+  const AGE_LABEL = { all_ages: "All ages", "18_plus": "18+", "21_plus": "21+" };
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function user() {
+    let name = localStorage.getItem("o2n_user");
+    if (!name) {
+      name = "guest-" + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem("o2n_user", name);
+    }
+    return name;
+  }
+  function youngestAge() { return localStorage.getItem("o2n_youngest") || ""; }
+
+  async function api(path, options = {}) {
+    options.headers = Object.assign({ "X-User": user() }, options.headers || {});
+    const res = await fetch(path, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+    return data;
+  }
+  function withAge(path) {
+    const age = youngestAge();
+    return age ? `${path}?youngest_age=${encodeURIComponent(age)}` : path;
+  }
+
+  // ----- layout -----
+  const toggle = el("button");
+  toggle.id = "stash-toggle";
+  toggle.append("Stash", el("span", "count", "0"));
+  const panel = el("aside");
+  panel.id = "stash";
+
+  const head = el("div", "head");
+  const close = el("button", "plain", "Close");
+  head.append(el("h2", "", "Your stash"), close);
+  const sub = el("p", "sub", "Share a screenshot, flyer, link or caption of something you want to do. " +
+    "It gets read into an event and checked against your group.");
+
+  const who = el("div", "who");
+  const nameBox = el("div"), ageBox = el("div");
+  const nameInput = el("input"), ageInput = el("input");
+  nameInput.value = user();
+  ageInput.type = "number"; ageInput.min = "13"; ageInput.max = "99"; ageInput.placeholder = "e.g. 20";
+  ageInput.value = youngestAge();
+  nameBox.append(el("label", "", "Your handle (keeps your stash)"), nameInput);
+  ageBox.append(el("label", "", "Youngest age"), ageInput);
+  who.append(nameBox, ageBox);
+
+  const drop = el("div", "drop");
+  drop.append(el("strong", "", "Drop a screenshot or flyer"), el("span", "", "or click to choose, or paste an image"));
+  const fileInput = el("input");
+  fileInput.type = "file"; fileInput.accept = "image/*"; fileInput.hidden = true;
+
+  const paste = el("div", "paste");
+  const textInput = el("textarea");
+  textInput.placeholder = "Or paste a link or caption";
+  const addButton = el("button", "primary", "Add");
+  paste.append(textInput, addButton);
+
+  const notice = el("div");
+  const pending = el("div");
+  const list = el("div");
+  panel.append(head, sub, who, drop, fileInput, paste, notice, pending, list);
+  document.body.append(toggle, panel);
+
+  // ----- cards -----
+  function field(dl, label, value, missingText) {
+    dl.append(el("dt", "", label));
+    dl.append(value ? el("dd", "", value) : el("dd", "missing", missingText || "not stated"));
+  }
+  function when(event) {
+    if (!event.start) return "";
+    const date = new Date(event.start);
+    const opts = { weekday: "short", month: "short", day: "numeric" };
+    const midnight = date.getHours() === 0 && date.getMinutes() === 0;
+    if (!midnight) Object.assign(opts, { hour: "numeric", minute: "2-digit" });
+    return date.toLocaleString("en-US", opts);
+  }
+  function price(event) {
+    if (event.price_min === null) return "";
+    if (event.price_min === 0 && !event.price_max) return "Free";
+    if (event.price_max && event.price_max !== event.price_min) return `$${event.price_min} to $${event.price_max}`;
+    return `$${event.price_min}`;
+  }
+  function isPast(event) {
+    if (!event.start) return false;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return new Date(event.start) < today;
+  }
+
+  function card(item, isPending) {
+    const { event, verdict } = item;
+    const node = el("div", "card" + (isPast(event) ? " past" : "") + (isPending ? " pending" : ""));
+    const top = el("div", "top");
+    top.append(el("h3", "", event.title));
+    if (!isPending) {
+      const remove = el("button", "plain", "Remove");
+      remove.onclick = async () => { await api(`/stash/${event.id}`, { method: "DELETE" }); refresh(); };
+      top.append(remove);
+    }
+    node.append(top, el("div", "verdict " + verdict.status, verdict.line));
+
+    const dl = el("dl");
+    field(dl, "When", when(event) || event.date_text_raw, "date not readable");
+    field(dl, "Where", [event.venue, event.neighborhood || event.address].filter(Boolean).join(", "));
+    field(dl, "Price", price(event));
+    field(dl, "Age", AGE_LABEL[event.age_rule]);
+    node.append(dl);
+
+    if (verdict.flags.length) {
+      const flags = el("div", "flags");
+      verdict.flags.forEach((f) => flags.append(el("span", "flag", f)));
+      node.append(flags);
+    }
+    const quote = event.age_evidence_quote || event.evidence_quote;
+    if (quote) {
+      const from = event.source_name ? ` (${event.source_name})` : "";
+      node.append(el("div", "quote", `Read from the ${event.source_type}${from}: "${quote}"`));
+    }
+    if (isPending) {
+      const actions = el("div", "actions");
+      const keep = el("button", "primary", "Save it"), drop = el("button", "", "Discard");
+      keep.onclick = async () => {
+        await api(withAge("/stash/save"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) });
+        pending.replaceChildren(); refresh();
+      };
+      drop.onclick = () => pending.replaceChildren();
+      actions.append(keep, drop);
+      node.append(el("div", "quote", "I'm not sure I read this right. Check it before saving."), actions);
+    }
+    return node;
+  }
+
+  // ----- actions -----
+  function say(kind, text) {
+    notice.className = text ? "notice " + kind : "";
+    notice.textContent = text || "";
+  }
+
+  async function refresh() {
+    try {
+      const items = await api(withAge("/stash"));
+      toggle.querySelector(".count").textContent = items.length;
+      list.replaceChildren(...(items.length
+        ? items.map((item) => card(item, false))
+        : [el("div", "empty", "Nothing saved yet. Share your first flyer above.")]));
+      document.dispatchEvent(new CustomEvent("stash:changed", { detail: { user: user(), count: items.length } }));
+    } catch (err) { say("error", err.message); }
+  }
+
+  async function share(form) {
+    if (youngestAge()) form.append("youngest_age", youngestAge());
+    say("busy", "Reading it...");
+    pending.replaceChildren();
+    try {
+      const item = await api("/stash", { method: "POST", body: form });
+      say("", "");
+      if (item.saved) refresh(); else pending.replaceChildren(card(item, true));
+    } catch (err) { say("error", err.message); }
+  }
+  function shareFile(file) {
+    if (!file || !file.type.startsWith("image/")) return say("error", "That isn't an image. Try a screenshot.");
+    const form = new FormData();
+    form.append("file", file);
+    share(form);
+  }
+  function shareText() {
+    const value = textInput.value.trim();
+    if (!value) return;
+    const form = new FormData();
+    form.append(/^https?:\/\/\S+$/i.test(value) ? "url" : "text", value);
+    textInput.value = "";
+    share(form);
+  }
+
+  // ----- wiring -----
+  toggle.onclick = () => panel.classList.toggle("open");
+  close.onclick = () => panel.classList.remove("open");
+  drop.onclick = () => fileInput.click();
+  fileInput.onchange = () => { shareFile(fileInput.files[0]); fileInput.value = ""; };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); shareFile(e.dataTransfer.files[0]); };
+  panel.addEventListener("paste", (e) => {
+    const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+    if (file) { e.preventDefault(); shareFile(file); }
+  });
+  addButton.onclick = shareText;
+  nameInput.onchange = () => {
+    const name = nameInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    if (name) localStorage.setItem("o2n_user", name);
+    nameInput.value = user();
+    refresh();
+  };
+  ageInput.onchange = () => { localStorage.setItem("o2n_youngest", ageInput.value); refresh(); };
+
+  window.Stash = { user, youngestAge, refresh, open: () => panel.classList.add("open") };
+  refresh();
+})();

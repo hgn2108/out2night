@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from schemas import Event
 from stash import store
 from stash.intake import IntakeError, extract_event
-from stash.verdict import verdict
+from stash.verdict import now_nyc, verdict
 
 router = APIRouter(prefix="/stash", tags=["stash"])
 
@@ -50,7 +50,10 @@ def save(event: Event, youngest_age: int | None = None, x_user: str = Header("gu
 
 @router.get("")
 def list_all(youngest_age: int | None = None, x_user: str = Header("guest")):
-    return [_card(e, x_user, youngest_age) for e in store.list_stash(x_user)]
+    today = now_nyc().date()
+    events = store.list_stash(x_user)
+    events.sort(key=lambda e: bool(e.start and e.start.date() < today))  # past events last
+    return [_card(e, x_user, youngest_age) for e in events]
 
 
 @router.delete("/{event_id}")

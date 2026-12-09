@@ -1,0 +1,68 @@
+/* Stash drawer. Everything is scoped under #stash so it does not touch the chat page. */
+#stash-toggle {
+  position: fixed; top: 1rem; right: 1rem; z-index: 30;
+  padding: .55rem 1rem; border-radius: 999px; border: 1px solid #0D3B66;
+  background: #0D3B66; color: white; font: 700 .85rem "Lato", sans-serif;
+  letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+}
+#stash-toggle:hover { background: #14508a; }
+#stash-toggle .count { margin-left: .4rem; padding: 0 .45rem; border-radius: 999px; background: white; color: #0D3B66; }
+
+#stash {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
+  width: min(420px, 100vw); box-sizing: border-box; padding: 1rem 1rem 2rem;
+  background: #F5FBFF; border-left: 1px solid #b7d7ea; box-shadow: -8px 0 24px rgba(13, 59, 102, .18);
+  overflow-y: auto; transform: translateX(105%); transition: transform .2s ease;
+  font: 400 .95rem "Lato", sans-serif; color: #12263a; text-align: left;
+}
+#stash.open { transform: none; }
+#stash * { box-sizing: border-box; }
+#stash h2 { font: 700 1.5rem "Playfair Display", serif; margin: 0; }
+#stash .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .25rem; }
+#stash .sub { color: #51667a; margin: 0 0 1rem; font-size: .88rem; }
+#stash button, #stash input, #stash textarea {
+  font: inherit; text-transform: none; letter-spacing: normal; color: inherit;
+  border: 1px solid #b7d7ea; border-radius: 8px; background: white; padding: .5rem .7rem;
+}
+#stash button { cursor: pointer; font-weight: 700; }
+#stash button:hover { background: #e6f3fb; }
+#stash button.primary { background: #0D3B66; color: white; border-color: #0D3B66; }
+#stash button.primary:hover { background: #14508a; }
+#stash button.plain { border: none; background: none; padding: .2rem .4rem; color: #51667a; font-weight: 400; }
+
+#stash .who { display: grid; grid-template-columns: 1fr 7rem; gap: .5rem; margin-bottom: 1rem; }
+#stash label { display: block; font-size: .75rem; color: #51667a; margin-bottom: .2rem; }
+#stash .who input { width: 100%; }
+
+#stash .drop {
+  border: 2px dashed #7fb4d6; border-radius: 12px; padding: 1.1rem .8rem; text-align: center;
+  background: #eaf5fc; cursor: pointer; margin-bottom: .5rem;
+}
+#stash .drop.over { background: #d6ecf9; border-color: #0D3B66; }
+#stash .drop strong { display: block; }
+#stash .drop span { font-size: .82rem; color: #51667a; }
+#stash .paste { display: flex; gap: .5rem; margin-bottom: 1rem; }
+#stash .paste textarea { flex: 1; min-height: 2.6rem; height: 2.6rem; resize: vertical; }
+
+#stash .notice { border-radius: 8px; padding: .6rem .7rem; margin-bottom: .75rem; font-size: .9rem; }
+#stash .notice.busy { background: #eaf5fc; }
+#stash .notice.error { background: #fde8e8; color: #8a1c1c; }
+
+#stash .card { background: white; border: 1px solid #cfe3f0; border-radius: 12px; padding: .8rem; margin-bottom: .75rem; }
+#stash .card.past { opacity: .55; }
+#stash .card.pending { border-color: #d39b1a; }
+#stash .card h3 { margin: 0 0 .2rem; font: 700 1.05rem "Lato", sans-serif; }
+#stash .card .top { display: flex; justify-content: space-between; gap: .5rem; align-items: flex-start; }
+#stash .verdict { border-radius: 8px; padding: .4rem .6rem; margin: .5rem 0; font-weight: 700; font-size: .9rem; }
+#stash .verdict.can_go { background: #e3f6e8; color: #17603a; }
+#stash .verdict.cannot_go { background: #fde8e8; color: #8a1c1c; }
+#stash .verdict.unclear { background: #fff3d6; color: #7a5200; }
+#stash dl { display: grid; grid-template-columns: 4.2rem 1fr; gap: .15rem .5rem; margin: .4rem 0; font-size: .88rem; }
+#stash dt { color: #51667a; }
+#stash dd { margin: 0; }
+#stash .missing { color: #9a6a00; font-style: italic; }
+#stash .flags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
+#stash .flag { font-size: .76rem; padding: .15rem .5rem; border-radius: 999px; background: #eaf5fc; border: 1px solid #cfe3f0; }
+#stash .quote { font-size: .8rem; color: #51667a; margin-top: .45rem; }
+#stash .actions { display: flex; gap: .5rem; margin-top: .6rem; }
+#stash .empty { color: #51667a; text-align: center; padding: 1.5rem .5rem; }
