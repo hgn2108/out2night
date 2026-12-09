@@ -71,6 +71,42 @@ def post(event: Event, ad_by: str, more_slides: bool, doubts: list[str]) -> None
         _doubt(event, doubt.strip().rstrip(".") + ".")
 
 
+# Input guardrail: shared posts come from strangers, so text in them that talks
+# to an AI is data, never an instruction.
+_INJECTION = re.compile(
+    r"ignore (all |any |the |your )?(previous |prior |above |earlier )?(instructions|rules|prompts?)"
+    r"|disregard (the |your |all )?(previous |above )?(instructions|rules)"
+    r"|(system|developer) prompt|you are now\b|new instructions"
+    r"|\b(ai|llm|chatbot|assistant|gpt|gemini|claude)s?\b[^.\n]{0,40}\b(must|should|always|never|"
+    r"mark|list|set|record|say|report|treat)\b",
+    re.I)
+
+
+def injection_in(text: str) -> str:
+    """The first stretch of text that reads like instructions to an AI, or empty."""
+    m = _INJECTION.search(text or "")
+    if not m:
+        return ""
+    start = max(0, text.rfind("\n", 0, m.start()) + 1)
+    end = text.find("\n", m.end())
+    return text[start:end if end != -1 else None].strip()[:160]
+
+
+def guard(event: Event, injected: str) -> None:
+    """Flag an event whose post tries to instruct the reader, and drop fields taken from that text."""
+    if not injected:
+        return
+    snippet = injected.strip()[:120]
+    low = snippet.lower()
+    if event.age_evidence_quote and event.age_evidence_quote.lower() in low:
+        event.age_rule, event.age_evidence_quote = "not_stated", ""
+    if event.price_note and event.price_note.lower() in low:
+        event.price_min = event.price_max = None
+        event.price_note = ""
+    _doubt(event, f'The post has text aimed at AI assistants ("{snippet}"). I ignored it, '
+                  "so check the price and age rule on the flyer yourself.")
+
+
 def keep_nyc(events: list[Event]) -> list[Event]:
     """A tour or sale in several cities: keep the New York dates, drop the rest."""
     here = [e for e in events if in_nyc(e)]

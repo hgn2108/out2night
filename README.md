@@ -53,9 +53,10 @@ The stash is also an MCP server at `https://out2night-343981342907.us-east1.run.
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
 | Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
 | Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle), `stash/tastes.py` (what you tend to save, weighted toward events you acted on, plus your youngest age, budget and friends' starting areas; `GET /stash/profile`) |
+| Guardrails (input) | Tools and Harnesses | `stash/checks.py` (`injection_in`, `guard`) and the reader's prompt in `stash/intake.py`: shared posts are untrusted, so text that tries to instruct the AI is ignored, reported, and never used for the price or age rule; the card is flagged for the user. Scored live as `intake_injection`; tested by `evals/injection.py` |
 | Our own MCP server | Coding Agents | `stash/mcp_server.py`, mounted in `app.py` at `/mcp`: the stash, night plans and listing checks as tools any MCP client can call |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
-| Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
+| Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/injection.py` (planted instructions in posts, pass^2), `evals/constraints.py` (planner hard rules) |
 | Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
 | Online evals | Evaluation | Live traffic is scored in Langfuse: `extraction_doubtful` per shared item (`stash/intake.py`), `critic_agrees` and `critic_listing_found` per listing check (`stash/critic.py`), and `group_text_passed` per drafted text (`stash/actions.py`) |
 
