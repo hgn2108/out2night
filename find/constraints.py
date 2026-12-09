@@ -24,6 +24,8 @@ from schemas import Constraints, Member
 
 NYC = ZoneInfo("America/New_York")
 LATE_NIGHT_END = time(4, 0)        # a night out runs until 4am the next day
+EVENING_START = time(17, 0)        # "tonight", "Friday night" and "evening" start here
+NIGHT_WORDS = re.compile(r"\b(tonight|night|evening)\b", re.I)
 DEFAULT_DAYS = 7                   # no date given: look at the next week
 
 BOROUGH_OF = {
@@ -74,7 +76,11 @@ def parse_constraints(message: str, today: date | None = None) -> tuple[Constrai
         parsed = _llm_parse(message, today)
     except Exception:
         parsed = regex_parse(message, today)
-    return build(parsed, today)
+    c, notes = build(parsed, today)
+    if NIGHT_WORDS.search(message) and c.window_start:
+        # "Saturday night" means the evening, not a 6am greenmarket.
+        c.window_start = c.window_start.replace(hour=EVENING_START.hour, minute=0)
+    return c, notes
 
 
 def _llm_parse(message: str, today: date) -> Parsed:

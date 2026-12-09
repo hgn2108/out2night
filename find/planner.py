@@ -91,7 +91,12 @@ def _filter(events: list[Event], c: Constraints) -> tuple[list[Event], list[str]
             removed.append(f"{e.title}: {why}")
             continue
         cost = _event_cost(e)
-        if c.budget_per_person is not None:
+        if c.budget_per_person == 0:
+            # "Free": only events that say they're free, and no paid dinner.
+            if cost != 0:
+                removed.append(f"{e.title}: " + ("price not stated" if cost is None else f"${cost:.0f}, not free"))
+                continue
+        elif c.budget_per_person is not None:
             if cost is None:
                 removed.append(f"{e.title}: price not stated, can't check the ${c.budget_per_person:.0f} budget")
                 continue
@@ -141,14 +146,15 @@ def _itinerary(e: Event, label: str, c: Constraints, stash_ids: set[str]) -> Iti
     cost = _event_cost(e) or 0.0
     left = None if c.budget_per_person is None else c.budget_per_person - cost
     when = dinner_time(e.start)
+    event_stop = Stop(kind="event", title=e.title, start=e.start, cost_per_person=cost,
+                      detail=_event_detail(e), event_id=e.id, from_stash=from_stash)
+    if c.budget_per_person == 0:
+        # A free night: the event on its own, since no paid dinner fits.
+        return Itinerary(label=label, reason=_reason(e, label, 0.0, c, from_stash),
+                         stops=[event_stop], total_per_person=0.0)
     # The cheapest plan keeps dinner at $; the others spend what the budget allows.
     dinner = dinner_stop(e.neighborhood, e.borough, left, when,
                          max_level=1 if label == "Cheapest" else 4)
-    if dinner is None:
-        return None
-
-    event_stop = Stop(kind="event", title=e.title, start=e.start, cost_per_person=cost,
-                      detail=_event_detail(e), event_id=e.id, from_stash=from_stash)
     stops = [dinner, event_stop] if dinner.start and e.start and dinner.start < e.start \
         else [event_stop, dinner]
     total = round(sum(s.cost_per_person for s in stops), 2)
@@ -226,6 +232,6 @@ def _reason(e: Event, label: str, total: float, c: Constraints, from_stash: bool
     who = f"all {len(c.members)} of you" if len(c.members) > 1 else "you"
     bits = ["You saved this one" if from_stash else f"{e.category or 'event'} in {e.neighborhood}"]
     bits.append(f"{age}, so {who} can go" if age else "age rule not stated, check at the door")
-    bits.append(f"${total:.0f} each with food")
+    bits.append("free, bring snacks" if c.budget_per_person == 0 else f"${total:.0f} each with food")
     text = "; ".join(bits)
     return text[0].upper() + text[1:] + "."

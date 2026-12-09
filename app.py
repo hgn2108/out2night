@@ -94,7 +94,7 @@ def chat(req: ChatRequest, x_user: str = Header(store.SEEDED_USER)):
             "tool_calls": steps, **data}
 
 
-@tracing.observe(name="chat_turn")
+@tracing.observe(name="find_turn")
 def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
     """Send the message to the part of the app the router picked."""
     if r is Route.STASH_INTAKE:

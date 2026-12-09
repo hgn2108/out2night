@@ -15,7 +15,31 @@ This project starts from [NYC Food Hunter](https://github.com/gsr2149/NYC-Food-A
 
 ### 1. Find events for a group
 
-TODO (Person A): steps and what you should see.
+### 1. Find events for a group
+
+1. Open the deployed agent. Type or click **21+ comedy in Brooklyn under $30 this Friday**.
+2. After 20 to 40 seconds, two or three plan cards appear. Above them, one pill per source shows
+   what happened: `web_search: ok (n)`, `nyc_open_data: ok (n)` and `ticketmaster: skipped`
+   (we have no Ticketmaster key). Each card has:
+   - a dinner stop picked by the Project 1 restaurant agent (name, address, rating, map link), or a
+     "quick bite" estimate when sit-down won't fit the budget;
+   - the trip from dinner to the show, for example "12 min by subway or bus (F)", with the time to leave;
+   - the comedy show with its **source** link, and the total per person, always $30 or less.
+   The card labelled **Cheapest** costs the least. If the official listing shows a different price,
+   the stop says "price updated from the official listing".
+3. Now type **4 of us, one is 20, $40 each, Saturday**. The answer says it assumed the other three
+   are 21+. Every plan is all ages or 18+ and $40 or less per person. Open **Removed N options that
+   didn't fit**: 21+ events and events with no stated age rule are listed with the reason, for example
+   "21+ and the youngest of you is 20".
+4. Open **How this answer was made** under the cards. It shows the route the router picked, the
+   reasoning effort (high for this group; low for the first request unless the critic found a
+   changed listing) and the system prompt built for this run, with today's date, the group's ages
+   and budget, and your saved tastes.
+5. Type **free things to do friday night for 3 of us, youngest is 19**. Only free, all-ages events
+   from 5pm on are planned, with no paid dinner.
+
+Live results change from run to run. If no live source answers at all, sample events stand in and
+are marked "sample data".
 
 ### 2. Stash a flyer and check it against the real listing
 
@@ -49,7 +73,13 @@ The stash is also an MCP server at `https://out2night-343981342907.us-east1.run.
 
 | Concept | Group | File |
 |---|---|---|
-| TODO (Person A) | | `find/` |
+| Router pattern | Multi-Agent | `find/router.py` sends each message to search, stash intake, a stash question or planning (Gemini with an enum answer, keyword fallback) |
+| Parallel fan-out | Multi-Agent | `find/search.py` runs Ticketmaster, NYC Open Data and Gemini search grounding at the same time, 10 seconds each, cached 15 minutes; `find/sources.py`, `find/normalize.py` map each source to the `Event` schema. `python -m find.check_sources` shows what each source returns |
+| Guardrails | Tools and Harnesses | `find/guardrail.py`: no plan leaves with a 21+ or unstated-age event for an under-21 group, over budget, or without a source link. What it blocked is listed in the answer and recorded as the `guardrail_blocked` score in the trace |
+| Agent-as-tool-call | Multi-Agent | `find/dinner.py` calls the Project 1 agent (`agent.run_turn`) as a tool for a dinner spot near each event; `find/planner.py` builds the plans |
+| Dynamic instructions | Tools and Harnesses | `find/prompts.py` builds the system prompt per run from today's date, the group's ages and budget (`find/constraints.py`) and the tastes in the user's stash |
+| Dynamic reasoning effort | Reasoning | `find/effort.py`: no thinking for lookups, a 4096-token thinking budget for a group with different ages or a budget, or when the critic reports a conflict |
+| Generator/critic (Find side) | Multi-Agent | `find/review.py` sends every planned event to `stash/critic.py` at the same time, within 20 seconds; a changed date or age rule removes the plan, a changed price updates it |
 | Structured output | Tools and Harnesses | `stash/intake.py` (flyer, link or caption to an `Event`), `stash/critic.py` |
 | Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
@@ -68,10 +98,10 @@ The stash is also an MCP server at `https://out2night-343981342907.us-east1.run.
 | Path | What | Owner |
 |---|---|---|
 | `schemas.py` | Shared models: Event, Constraints, Itinerary, Verdict | both |
-| `find/` | Event search, fan-out, planner, guardrail | Person A |
-| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals, night plans around saved events, travel times for each friend | Person B |
+| `find/` | Event search, fan-out, planner, guardrail | Gabriella (gsr2149)|
+| `stash/` | Screenshot and link intake, stash store, taste memory, critic, approvals, night plans around saved events, travel times for each friend | Irene (hgn2108) |
 | `evals/` | Offline evals | both |
-| `tracing.py` | Langfuse tracing | Person B |
+| `tracing.py` | Langfuse tracing | Irene (hgn2108) |
 | `fixtures/` | Sample events, stash items and flyers for building and evals | both |
 
 ## Run locally
@@ -80,6 +110,12 @@ The stash is also an MCP server at `https://out2night-343981342907.us-east1.run.
 uv sync
 cp .env.example .env
 uv run uvicorn app:app --port 8080
+```
+Check what each live event source returns, and measure the Find lane's latency and token cost:
+
+```bash
+uv run python -m find.check_sources "comedy this Friday"
+uv run python -m find.measure
 ```
 
 Run the flyer extraction eval:

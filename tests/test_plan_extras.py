@@ -107,7 +107,7 @@ def test_small_price_change_updates_the_plan(monkeypatch):
     assert kept[0].total_per_person == 27.26 and kept[0].stops[1].cost_per_person == 19.26
     assert "official listing" in kept[0].stops[1].detail
 
-
+ 
 def test_price_change_over_budget_removes_the_plan(monkeypatch):
     monkeypatch.setattr(review, "verify", _price_change(45))
     events = [_event(1)]
@@ -123,3 +123,27 @@ def test_date_change_removes_the_plan(monkeypatch):
     events = [_event(1)]
     kept, removed, conflict = review.review(_plans_for(events), events)
     assert not kept and conflict and "Dec 13" in removed[0]
+
+
+
+def test_free_night_plans_free_events_without_dinner(monkeypatch):
+    monkeypatch.setattr(dinner, "find_place", lambda near, borough, level: None)
+    free = Constraints(members=[Member(age=19)] * 3, budget_per_person=0.0,
+                       window_start=datetime(2026, 12, 12, 17), window_end=datetime(2026, 12, 13, 4))
+    events = [_event(1, price=0.0, hour=19), _event(2, price=0.0, hour=20), _event(3, price=12.0, hour=20)]
+    plans, removed = plan_with_removed(events, free, set())
+    assert len(plans) == 2
+    assert all(p.total_per_person == 0 and [s.kind for s in p.stops] == ["event"] for p in plans)
+    assert any("Show 3: $12, not free" in r for r in removed)
+
+
+def test_night_request_starts_in_the_evening(monkeypatch):
+    from datetime import date
+    from find import constraints
+    def no_llm(message, today):
+        raise RuntimeError("no LLM")
+    monkeypatch.setattr(constraints, "_llm_parse", no_llm)
+    c, _ = constraints.parse_constraints("something fun saturday night under $40 each", date(2026, 12, 9))
+    assert c.window_start == datetime(2026, 12, 12, 17, 0)
+    day, _ = constraints.parse_constraints("something fun saturday under $40 each", date(2026, 12, 9))
+    assert day.window_start == datetime(2026, 12, 12, 0, 0)

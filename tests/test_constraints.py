@@ -43,7 +43,7 @@ def test_neighborhood_sets_borough(monkeypatch):
     c, _ = parse_constraints("something fun in Williamsburg tonight", TODAY)
     assert c.neighborhood == "Williamsburg"
     assert c.borough == "Brooklyn"
-    assert c.window_start == datetime(2026, 12, 9, 0, 0)
+    assert c.window_start == datetime(2026, 12, 9, 17, 0)      # "tonight" starts in the evening
 
 
 def test_no_age_no_date_is_cautious(monkeypatch):

@@ -31,10 +31,11 @@ _sessions: dict[str, "genai.chats.Chat"] = {}  # session_id -> chat (in memory)
 
 
 def _get_client() -> genai.Client:
-    global _client
-    if _client is None:
-        _client = genai.Client()  # reads GEMINI_API_KEY from the environment
-    return _client
+    # The shared client from llm.py: the planner asks for dinner from three threads
+    # at once, and separate clients made here would be garbage collected mid-request
+    # ("Cannot send a request, as the client has been closed").
+    from llm import client
+    return client()
 
 
 def _get_chat(session_id: str):
