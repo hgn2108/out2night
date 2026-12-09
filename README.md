@@ -46,7 +46,8 @@ TODO (Person A): steps and what you should see.
 | Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
 | Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle) |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
-| Offline eval suite | Evaluation | `evals/extraction.py`, `evals/flyer_labels.csv` |
+| Offline eval suite | Evaluation | `evals/extraction.py` (flyers vs hand labels, pass^k), `evals/critic.py` (planted errors), `evals/constraints.py` (planner hard rules) |
+| Model-as-a-judge | Evaluation | `stash/judge.py` checks every group text against the event's facts with a rubric and golden examples; failed drafts are rewritten once (`stash/actions.py`). `evals/group_text.py` checks the judge against hand-labeled messages |
 
 ## Layout
 
@@ -71,4 +72,18 @@ Run the flyer extraction eval:
 
 ```bash
 uv run python -m evals.extraction
+```
+
+The other evals:
+
+```bash
+uv run python -m evals.group_text
+```
+
+```bash
+uv run python -m evals.critic
+```
+
+```bash
+uv run python -m evals.constraints
 ```
