@@ -37,14 +37,22 @@ def _summary(event, handle: str, youngest_age: int | None, others=None) -> dict:
         "when": event.start.strftime("%a %b %d, %I:%M %p").replace(" 0", " ") if event.start else
                 event.date_text_raw or "date unknown",
         "where": ", ".join(p for p in (event.venue, event.address) if p),
-        "price": "free" if event.price_max == 0 else
-                 f"${event.price_min:g}" if event.price_min is not None else "not stated",
+        "price": _price(event),
         "age_rule": event.age_rule,
         "verdict": v["line"],
         "flags": v["flags"],
         "checked": event.verify_status,
         "notes": event.intake_notes,
     }
+
+
+def _price(event) -> str:
+    lo, hi = event.price_min, event.price_max
+    if lo is None:
+        return "not stated"
+    if hi is None or hi == lo:
+        return "free" if lo == 0 else f"${lo:g}"
+    return f"{'free' if lo == 0 else f'${lo:g}'} to ${hi:g}"
 
 
 @server.tool(annotations=READ)
