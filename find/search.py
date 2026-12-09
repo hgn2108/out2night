@@ -15,6 +15,7 @@ from pathlib import Path
 
 from find import normalize, sources
 from schemas import Constraints, Event
+from tracing import observe
 
 _FIXTURES = Path(__file__).parent.parent / "fixtures" / "events.json"
 SOURCE_TIMEOUT = 10        # seconds per source
@@ -47,6 +48,7 @@ def search_events(query: str, constraints: Constraints | None = None) -> list[Ev
     return events
 
 
+@observe(name="search_fan_out")
 def search_with_status(query: str, constraints: Constraints | None = None
                        ) -> tuple[list[Event], dict[str, str]]:
     """Events plus one status line per source: ok (n), cached (n), skipped, timeout, error."""
@@ -83,8 +85,9 @@ async def _run_source(name: str, query: str, keyword: str, c: Constraints | None
         return hit[1], f"cached ({len(hit[1])})"
 
     fetch, to_event = SOURCES[name]
+    traced = observe(name=f"source_{name}")(fetch)     # one span per source, side by side in the trace
     try:
-        raw = await asyncio.wait_for(asyncio.to_thread(fetch, query, keyword, c), SOURCE_TIMEOUT)
+        raw = await asyncio.wait_for(asyncio.to_thread(traced, query, keyword, c), SOURCE_TIMEOUT)
     except sources.SourceSkipped as e:
         return [], f"skipped: {e}"
     except asyncio.TimeoutError:

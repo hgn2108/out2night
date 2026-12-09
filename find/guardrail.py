@@ -12,6 +12,7 @@ a planner bug can never send an unsafe plan.
 """
 
 from schemas import Constraints, Event, Itinerary
+from tracing import observe
 
 
 def age_problem(event: Event, youngest: int | None) -> str | None:
@@ -27,6 +28,7 @@ def age_problem(event: Event, youngest: int | None) -> str | None:
     return None
 
 
+@observe(name="guardrail")
 def enforce(itineraries: list[Itinerary], constraints: Constraints,
             events: list[Event]) -> tuple[list[Itinerary], list[str]]:
     """Return the itineraries that pass, and one line per itinerary removed."""

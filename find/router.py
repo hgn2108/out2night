@@ -17,6 +17,7 @@ import re
 from google.genai import types
 
 from llm import MODEL, client
+from tracing import observe
 
 
 class Route(str, enum.Enum):
@@ -50,6 +51,7 @@ _PLAN_WORDS = re.compile(
 )
 
 
+@observe(name="route")
 def route(message: str, has_attachment: bool = False) -> Route:
     """Pick the route for one chat message."""
     if has_attachment or _URL.search(message):

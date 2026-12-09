@@ -13,6 +13,7 @@ from google.genai import types
 
 from llm import MODEL, client
 from schemas import Itinerary
+from tracing import observe
 
 
 class Pitch(BaseModel):
@@ -20,6 +21,7 @@ class Pitch(BaseModel):
     reason: str
 
 
+@observe(name="write_plans")
 def write_reasons(plans: list[Itinerary], system_prompt: str, thinking_budget: int) -> list[Itinerary]:
     if not plans:
         return plans

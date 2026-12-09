@@ -5,12 +5,11 @@ from dotenv import load_dotenv
 
 load_dotenv()  # load .env before agent reads env vars
 
-from fastapi import FastAPI, Header, HTTPException  # noqa: E402
 import tracing  # noqa: E402
 
 tracing.setup()
 
-from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi import FastAPI, Header, HTTPException, Request  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
@@ -81,6 +80,7 @@ def chat(req: ChatRequest, x_user: str = Header(store.SEEDED_USER)):
             "tool_calls": steps, **data}
 
 
+@tracing.observe(name="chat_turn")
 def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
     """Send the message to the part of the app the router picked."""
     if r is Route.STASH_INTAKE:
