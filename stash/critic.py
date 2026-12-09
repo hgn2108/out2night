@@ -30,11 +30,13 @@ SEARCH_PROMPT = """Find the official listing or ticket page for this event in Ne
 
 Event: {title}
 Venue: {venue}
-Date: {date}
+Saved date: {date}
 
-Report the page's URL and what it says: the date and start time, the ticket or cover price, the age \
-restriction in its exact words, and whether it is sold out, cancelled or postponed. Only use \
-a page that is clearly about this same event on this date. If you cannot find one, say NOT FOUND. \
+The saved date may be wrong, so search by the event and venue, not the date. Report the page's \
+URL and what it says: the date and start time, the ticket or cover price, the age restriction in \
+its exact words, and whether it is sold out, cancelled or postponed. Use a page about this same \
+event at this venue, even if its date differs from the saved one. For a recurring event, report \
+the occurrence closest to the saved date. If you cannot find one, say NOT FOUND. \
 Answer in under 120 words."""
 
 
