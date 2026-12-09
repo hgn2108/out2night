@@ -37,6 +37,7 @@ class Event(BaseModel):
     evidence_quote: str = ""               # verbatim text the main fields were read from
     confidence: float = 1.0                # 0 to 1, extraction confidence
     verify_status: VerifyStatus = "unverified"
+    checked_at: datetime | None = None     # when the critic last checked it
 
 
 class Member(BaseModel):

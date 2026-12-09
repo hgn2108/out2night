@@ -42,6 +42,7 @@ TODO (Person A): steps and what you should see.
 | Structured output | Tools and Harnesses | `stash/intake.py` (flyer, link or caption to an `Event`), `stash/critic.py` |
 | Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
+| Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves notices in `/stash/inbox` |
 | Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle) |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
 | Offline eval suite | Evaluation | `evals/extraction.py`, `evals/flyer_labels.csv` |

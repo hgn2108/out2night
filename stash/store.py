@@ -17,6 +17,7 @@ _FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
 
 _mem: dict[str, dict[str, Event]] = {}
 _mem_actions: dict[str, dict[str, dict]] = {}
+_mem_inbox: dict[str, dict[str, dict]] = {}
 _db = None
 
 
@@ -102,3 +103,34 @@ def pop_action(user: str, action_id: str) -> dict | None:
         ref.delete()
         return snap.to_dict()
     return _mem_actions.get(user, {}).pop(action_id, None)
+
+
+def list_users() -> list[str]:
+    if _firestore():
+        return [d.id for d in _firestore().collection(COLLECTION).stream()]
+    return list(_mem)
+
+
+# Notices the background re-checker leaves for the user.
+
+def add_notice(user: str, notice: dict) -> None:
+    if _firestore():
+        _user_doc(user).collection("inbox").document(notice["id"]).set(notice)
+    else:
+        _mem_inbox.setdefault(user, {})[notice["id"]] = notice
+
+
+def list_notices(user: str) -> list[dict]:
+    """Unread notices, newest first."""
+    if _firestore():
+        notices = [d.to_dict() for d in _user_doc(user).collection("inbox").stream()]
+    else:
+        notices = list(_mem_inbox.get(user, {}).values())
+    return sorted((n for n in notices if not n.get("read")), key=lambda n: n["created_at"], reverse=True)
+
+
+def mark_read(user: str, notice_id: str) -> None:
+    if _firestore():
+        _user_doc(user).collection("inbox").document(notice_id).update({"read": True})
+    elif notice_id in _mem_inbox.get(user, {}):
+        _mem_inbox[user][notice_id]["read"] = True

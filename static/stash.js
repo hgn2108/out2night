@@ -77,7 +77,8 @@
   const notice = el("div");
   const pending = el("div");
   const list = el("div");
-  panel.append(head, sub, who, drop, fileInput, paste, notice, pending, list);
+  const inbox = el("div");
+  panel.append(head, sub, who, drop, fileInput, paste, notice, pending, inbox, list);
   document.body.append(toggle, panel);
 
   // ----- cards -----
@@ -222,7 +223,27 @@
     notice.textContent = text || "";
   }
 
+  // Notices left by the background re-checker when a listing changes.
+  async function refreshInbox() {
+    const notes = await api("/stash/inbox").catch(() => []);
+    inbox.replaceChildren(...notes.map((n) => {
+      const box = el("div", "check conflict inbox");
+      box.append(el("strong", "", "Changed since you saved it: " + n.title));
+      n.lines.forEach((line) => box.append(el("div", "", line)));
+      if (n.url) {
+        const link = el("a", "", "Open the listing");
+        link.href = n.url; link.target = "_blank"; link.rel = "noopener";
+        box.append(link);
+      }
+      const ok = el("button", "plain", "Got it");
+      ok.onclick = async () => { await api(`/stash/inbox/${n.id}/read`, { method: "POST" }); box.remove(); };
+      box.append(ok);
+      return box;
+    }));
+  }
+
   async function refresh() {
+    refreshInbox();
     try {
       const items = await api(withAge("/stash"));
       toggle.querySelector(".count").textContent = items.length;

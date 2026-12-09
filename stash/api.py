@@ -1,11 +1,14 @@
 """HTTP endpoints for the stash."""
 
+import hmac
+import os
+
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
 from pydantic import BaseModel
 
 from schemas import Event
-from stash import actions, store
+from stash import actions, rechecker, store
 from stash.critic import verify
 from stash.intake import IntakeError, extract_event
 from stash.verdict import now_nyc, verdict
@@ -101,6 +104,26 @@ def _record_decision(action: dict, decision: str) -> dict:
     return {"action_id": action["id"], "kind": action["kind"], "decision": decision}
 
 
+@router.post("/recheck")
+def recheck(x_recheck_token: str = Header("")):
+    """Called by Cloud Scheduler. Re-checks the stalest upcoming events across all users."""
+    token = os.environ.get("RECHECK_TOKEN", "")
+    if not token or not hmac.compare_digest(token, x_recheck_token):
+        raise HTTPException(status_code=403, detail="Not allowed.")
+    return rechecker.sweep()
+
+
+@router.get("/inbox")
+def inbox(x_user: str = Header("guest")):
+    return store.list_notices(x_user)
+
+
+@router.post("/inbox/{notice_id}/read")
+def read_notice(notice_id: str, x_user: str = Header("guest")):
+    store.mark_read(x_user, notice_id)
+    return {"ok": True}
+
+
 @router.post("/{event_id}/check")
 def check(event_id: str, youngest_age: int | None = None, x_user: str = Header("guest")):
     """Run the critic on a saved event and keep what it found."""
@@ -109,6 +132,7 @@ def check(event_id: str, youngest_age: int | None = None, x_user: str = Header("
         raise HTTPException(status_code=404, detail="That event isn't in your stash.")
     result = verify(event)
     event.verify_status = result.status
+    event.checked_at = result.checked_at
     if event.age_rule == "not_stated" and result.age_rule:
         # The flyer was silent, so take the age rule from the listing.
         event.age_rule = result.age_rule
