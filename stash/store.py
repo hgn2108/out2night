@@ -1,8 +1,9 @@
 """Per-user stash of saved events. Owner: Person B.
 
 Stored in Firestore when GOOGLE_CLOUD_PROJECT is set (Cloud Run), otherwise in
-memory. The "grader" user starts with the fixture stash so the planner and the
-README tasks have something to work on.
+memory. The "grader" user starts with real posts read by the extractor
+(fixtures/grader_stash.json), so the planner and the README tasks have
+something to work on.
 """
 
 import json
@@ -13,7 +14,7 @@ from schemas import Event
 
 SEEDED_USER = "grader"
 COLLECTION = "out2night_users"
-_FIXTURES = Path(__file__).parent.parent / "fixtures" / "stash.json"
+_FIXTURES = Path(__file__).parent.parent / "fixtures" / "grader_stash.json"
 
 _mem: dict[str, dict[str, Event]] = {}
 _mem_actions: dict[str, dict[str, dict]] = {}

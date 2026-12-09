@@ -20,13 +20,14 @@ TODO (Person A): steps and what you should see.
 ### 2. Stash a flyer and check it against the real listing
 
 1. Open the deployed agent and click **Stash** in the top right.
-2. Set **Your handle** to `grader` and **Youngest age** to `20`. Five sample events are already saved for this handle. Each card has a one-line verdict: the 21+ rave says "It's 21+ and the youngest of you is 20."
-3. Paste this into **Or paste a link or caption** and click **Add**:
+2. Set **Your handle** to `grader` and **Youngest age** to `20`. Eight real Instagram posts for Dec 17 to 19 (and one in January) are already saved, as the extractor read them. Each card has a one-line verdict: Back That Sleigh Up says "It's 21+ and the youngest of you is 20.", kpopsound says it is in West Hollywood, not New York, and the three Dec 18 parties are flagged as at the same time.
+3. Under **No screenshot handy? Try one of these**, click **Old post**. After about 10 seconds a card for the literary café appears saying "This already happened (Sun Oct 18)." The flyer gives no year next to the date, so it was read from "Autumn 2026" in the footer.
+4. Paste this into **Or paste a link or caption** and click **Add**:
    `Christmas Spectacular Starring the Radio City Rockettes, Radio City Music Hall, Tue Dec 29 at 7pm, $20, 21+ only`
-4. A new card appears after about 5 seconds, read as Dec 29, 7:00 PM, $20, 21+, with "It's 21+ and the youngest of you is 20."
-5. On that card click **Check the listing**. After about 15 seconds the card shows "Differs from the official listing", lists where it disagrees with what you saved (the listing is all ages and costs more than $20), and links to the listing.
-6. Reload the page. The stash and the check result are still there.
-7. Click **Re-check my stash**. The background re-checker runs on your stash now instead of waiting for its 3-hour schedule, and any event starting within a day gets a "Coming up" notice at the top.
+5. A new card appears after about 5 seconds, read as Dec 29, 7:00 PM, $20, 21+. On that card click **Check the listing**. After about 15 seconds the card shows "Differs from the official listing", lists where it disagrees with what you saved (the listing is all ages and costs more than $20), and links to the listing.
+6. On **Back That Sleigh Up**, whose flyer gives no price, click **Check the listing**. The price is filled in from the official listing, with a note saying so.
+7. Reload the page. The stash and the check results are still there.
+8. Click **Re-check my stash**. The background re-checker runs on your stash now instead of waiting for its 3-hour schedule, and any event starting within a day gets a "Coming up" notice at the top.
 
 ### 3. Approve a calendar file and a group text
 
