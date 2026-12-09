@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from schemas import Event
+from stash.checks import in_nyc
 
 NYC = ZoneInfo("America/New_York")
 MIN_AGE = {"18_plus": 18, "21_plus": 21}
@@ -22,6 +23,9 @@ def verdict(event: Event, youngest_age: int | None = None,
 
     if event.start and event.start.date() < now.date():
         return _result("cannot_go", f"This already happened ({event.start:%a %b %d}).", flags)
+
+    if not in_nyc(event):
+        return _result("cannot_go", f"This is in {event.city}, not New York.", flags)
 
     min_age = MIN_AGE.get(event.age_rule)
     if min_age and youngest_age is not None and youngest_age < min_age:

@@ -38,6 +38,8 @@ class Event(BaseModel):
     confidence: float = 1.0                # 0 to 1, extraction confidence
     verify_status: VerifyStatus = "unverified"
     checked_at: datetime | None = None     # when the critic last checked it
+    city: str = ""                         # empty means New York or not stated
+    intake_notes: list[str] = Field(default_factory=list)  # what the intake checks found or filled in
 
 
 class Member(BaseModel):

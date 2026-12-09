@@ -16,10 +16,12 @@ from pydantic import BaseModel
 
 from llm import MODEL, client
 from schemas import Event
+from stash import checks
 from tracing import observe
 
 NYC = ZoneInfo("America/New_York")
 MAX_PAGE_BYTES = 500_000
+MAX_EVENTS = 8
 
 
 class IntakeError(Exception):
@@ -27,7 +29,6 @@ class IntakeError(Exception):
 
 
 class Extracted(BaseModel):
-    is_event: bool
     title: str
     date_text_raw: str
     start: str | None
@@ -35,6 +36,7 @@ class Extracted(BaseModel):
     address: str
     neighborhood: str
     borough: str
+    city: str
     price_min: float | None
     price_max: float | None
     price_note: str
@@ -47,6 +49,11 @@ class Extracted(BaseModel):
     confidence: float
 
 
+class Flyer(BaseModel):
+    is_event: bool
+    events: list[Extracted]
+
+
 PROMPT = """You read event flyers, social media screenshots and event pages for a \
 night-out planner in New York City. Fill the fields using only what the source says.
 
@@ -55,6 +62,9 @@ Today is {today}.
 Rules:
 - Never guess. If the source does not state something, leave the string empty or the number null.
 - is_event is false when the source is not about a specific event someone could attend.
+- events: one entry per separate event. A flyer for a series, tour or weekly night with several \
+dates, or a list of different shows, has one entry per date or show. One show with several \
+performers is one event.
 - date_text_raw: the date and time exactly as written.
 - start: the event start as ISO 8601 local time (YYYY-MM-DDTHH:MM:SS). Resolve weekdays and \
 dates without a year to the next occurrence on or after today. Null if there is no date, or \
@@ -65,16 +75,24 @@ drink minimums, RSVP rules and time-limited prices in price_note.
 "21+", "18 and over" or "all ages". A bar, club or alcohol alone is not evidence: use not_stated.
 - age_evidence_quote: the exact words that state the age rule, or empty.
 - neighborhood and borough: only if stated, or if the venue address makes them certain.
+- city: the city the event is in, if stated or certain from the address or venue. Do not \
+assume New York.
 - source_name: the account handle or site that posted it, if visible.
 - evidence_quote: the exact line the title and date were read from.
 - vibe_tags: up to four short lowercase tags.
 - confidence: 0 to 1, how sure you are that title, date and price are read correctly."""
 
 
-@observe(name="extract_event", capture_input=False)
 def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
                   url: str = "", text: str = "", today: date | None = None) -> Event:
-    """Extract one Event from exactly one of image, url or text.
+    """Extract the first Event from exactly one of image, url or text."""
+    return extract_events(image=image, mime_type=mime_type, url=url, text=text, today=today)[0]
+
+
+@observe(name="extract_events", capture_input=False)
+def extract_events(*, image: bytes | None = None, mime_type: str = "image/png",
+                   url: str = "", text: str = "", today: date | None = None) -> list[Event]:
+    """Extract every event in exactly one of image, url or text, then check each one.
 
     today fixes the date used to resolve "this Friday", so evals give the same answer every day.
     """
@@ -91,32 +109,29 @@ def extract_event(*, image: bytes | None = None, mime_type: str = "image/png",
         parts = [types.Part.from_text(text=text)]
         source_type = "text"
 
-    today = (today or datetime.now(NYC).date()).strftime("%A, %B %d, %Y")
+    today = today or datetime.now(NYC).date()
     response = client().models.generate_content(
         model=MODEL,
         contents=parts,
         config=types.GenerateContentConfig(
-            system_instruction=PROMPT.format(today=today),
+            system_instruction=PROMPT.format(today=today.strftime("%A, %B %d, %Y")),
             response_mime_type="application/json",
-            response_schema=Extracted,
+            response_schema=Flyer,
             temperature=0,
         ),
     )
-    got: Extracted | None = response.parsed
-    if got is None or not got.is_event or not got.title:
+    got: Flyer | None = response.parsed
+    found = [e for e in (got.events if got and got.is_event else []) if e.title]
+    if not found:
         if url:
             raise IntakeError("I couldn't read an event from that link. "
                               "Send a screenshot of the post instead.")
         raise IntakeError("I couldn't find an event in that. Try a clearer screenshot.")
 
-    fields = got.model_dump(exclude={"is_event", "start"})
-    return Event(
-        id=uuid.uuid4().hex[:12],
-        start=_parse_start(got.start),
-        source_type=source_type,
-        source_url=url,
-        **fields,
-    )
+    events = [Event(id=uuid.uuid4().hex[:12], start=_parse_start(e.start), source_type=source_type,
+                    source_url=url, **e.model_dump(exclude={"start"}))
+              for e in found[:MAX_EVENTS]]
+    return [checks.run(e, today) for e in events]
 
 
 def _parse_start(value: str | None) -> datetime | None:

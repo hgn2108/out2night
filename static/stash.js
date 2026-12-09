@@ -130,6 +130,7 @@
       verdict.flags.forEach((f) => flags.append(el("span", "flag", f)));
       node.append(flags);
     }
+    (event.intake_notes || []).forEach((n) => node.append(el("div", "note", n)));
     const quote = event.age_evidence_quote || event.evidence_quote;
     if (quote) {
       const from = event.source_name ? ` (${event.source_name})` : "";
@@ -171,11 +172,12 @@
       const keep = el("button", "primary", "Save it"), drop = el("button", "", "Discard");
       keep.onclick = async () => {
         await api(withAge("/stash/save"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(event) });
-        pending.replaceChildren(); refresh();
+        dropPending(node); refresh();
       };
-      drop.onclick = () => pending.replaceChildren();
+      drop.onclick = () => dropPending(node);
       actions.append(keep, drop);
-      node.append(el("div", "quote", "I'm not sure I read this right. Check it before saving."), actions);
+      if (!item.several) node.append(el("div", "quote", "I'm not sure I read this right. Check it before saving."));
+      node.append(actions);
     }
     return node;
   }
@@ -254,6 +256,11 @@
     } catch (err) { say("error", err.message); }
   }
 
+  function dropPending(node) {
+    node.remove();
+    if (!pending.querySelector(".card")) pending.replaceChildren();
+  }
+
   async function share(form) {
     if (youngestAge()) form.append("youngest_age", youngestAge());
     say("busy", "Reading it...");
@@ -261,7 +268,11 @@
     try {
       const item = await api("/stash", { method: "POST", body: form });
       say("", "");
-      if (item.saved) refresh(); else pending.replaceChildren(card(item, true));
+      if (item.events) {
+        const head = el("div", "quote", `This lists ${item.events.length} events. Save the ones you want.`);
+        pending.replaceChildren(head, ...item.events.map((e) => card({ ...e, several: true }, true)));
+      } else if (item.saved) refresh();
+      else pending.replaceChildren(card(item, true));
     } catch (err) { say("error", err.message); }
   }
   function shareFile(file) {

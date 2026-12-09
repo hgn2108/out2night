@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from schemas import Event
 from stash import actions, rechecker, store
 from stash.critic import verify
-from stash.intake import IntakeError, extract_event
+from stash.intake import IntakeError, extract_events
 from stash.verdict import now_nyc, verdict
 from tracing import observe
 
@@ -37,11 +37,15 @@ async def share(
     """Read a shared screenshot, link or caption and add it to the stash."""
     image = await file.read() if file else None
     try:
-        event = extract_event(image=image, mime_type=(file.content_type if file else "") or "image/png",
-                              url=url, text=text)
+        events = extract_events(image=image, mime_type=(file.content_type if file else "") or "image/png",
+                                url=url, text=text)
     except IntakeError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
+    if len(events) > 1:
+        # A flyer with several dates or shows: the user picks which to keep.
+        return {"saved": False, "events": [_card(e, x_user, youngest_age) for e in events]}
+    event = events[0]
     needs_confirm = event.confidence < CONFIRM_BELOW or event.start is None
     if not needs_confirm:
         store.save_event(x_user, event)
