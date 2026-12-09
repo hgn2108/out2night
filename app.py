@@ -104,7 +104,7 @@ def handle(r: Route, message: str, user: str) -> tuple[str, dict]:
     stash = [e for e in saved if matches_query(e, message)]
     events, source_status = search_with_status(message, c)
     plans, removed = plan_with_removed(stash + events, c, {e.id for e in stash})
-    plans, critic_removed, conflict = review(plans, stash + events)
+    plans, critic_removed, conflict = review(plans, stash + events, c.budget_per_person)
 
     # Dynamic instructions and dynamic reasoning effort, then Gemini writes the pitches.
     effort = pick_effort(r.value, c, critic_conflict=conflict)

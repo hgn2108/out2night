@@ -116,7 +116,7 @@ def _socrata_headers() -> dict:
 GROUNDING_PROMPT = """Find real events in New York City that match this request: {query}
 Dates: {start:%A %B %d, %Y} to {end:%A %B %d, %Y}.
 
-Return only a JSON array (no prose) of up to 8 events. Each object has:
+Return only a JSON array (no prose) of up to 12 events. Each object has:
 title, start (YYYY-MM-DDTHH:MM:SS, local NYC time), date_text (as the page writes it),
 venue, neighborhood, borough, price_min, price_max (numbers in dollars, null if not
 stated), price_note, age_rule ("21_plus", "18_plus", "all_ages" or "not_stated"),

@@ -91,10 +91,35 @@ def test_slow_critic_doesnt_hold_up_the_answer(monkeypatch):
     assert time.monotonic() - t < 1.0
     assert len(kept) == 1 and not removed and not conflict
 
+def _price_change(listed):
+    return lambda e: Verdict(event_id=e.id, status="conflict", price_min=listed,
+                             diffs=[f"Price: you saved $15, the listing says ${listed:g}."])
 
-def test_critic_conflict_removes_the_plan(monkeypatch):
+
+def test_small_price_change_updates_the_plan(monkeypatch):
+    monkeypatch.setattr(review, "verify", _price_change(19.26))
+    events = [_event(1)]
+    plans = [Itinerary(label="Best match", reason="", total_per_person=23.0,
+                       stops=[Stop(kind="dinner", title="Slice", cost_per_person=8.0),
+                              Stop(kind="event", title="Show 1", event_id="ev1", cost_per_person=15.0)])]
+    kept, removed, conflict = review.review(plans, events, budget=30)
+    assert len(kept) == 1 and not removed and conflict
+    assert kept[0].total_per_person == 27.26 and kept[0].stops[1].cost_per_person == 19.26
+    assert "official listing" in kept[0].stops[1].detail
+
+
+def test_price_change_over_budget_removes_the_plan(monkeypatch):
+    monkeypatch.setattr(review, "verify", _price_change(45))
+    events = [_event(1)]
+    plans = [Itinerary(label="Best match", reason="", total_per_person=23.0,
+                       stops=[Stop(kind="event", title="Show 1", event_id="ev1", cost_per_person=15.0)])]
+    kept, removed, _ = review.review(plans, events, budget=30)
+    assert not kept and "over the $30 budget" in removed[0]
+
+
+def test_date_change_removes_the_plan(monkeypatch):
     monkeypatch.setattr(review, "verify", lambda e: Verdict(
-        event_id=e.id, status="conflict", diffs=["Price: you saved $15, the listing says $45."]))
+        event_id=e.id, status="conflict", diffs=["Date: you saved Sat Dec 12, the listing says Sun Dec 13."]))
     events = [_event(1)]
     kept, removed, conflict = review.review(_plans_for(events), events)
-    assert not kept and conflict and "$45" in removed[0]
+    assert not kept and conflict and "Dec 13" in removed[0]

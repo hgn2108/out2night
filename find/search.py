@@ -20,8 +20,6 @@ from tracing import observe
 _FIXTURES = Path(__file__).parent.parent / "fixtures" / "events.json"
 SOURCE_TIMEOUT = 10        # seconds per source
 CACHE_TTL = 15 * 60        # seconds
-MIN_LIVE_RESULTS = 3       # fewer matching live events than this: add fixtures too
-
 SOURCES = {
     "ticketmaster": (sources.fetch_ticketmaster, normalize.from_ticketmaster),
     "nyc_open_data": (sources.fetch_open_data, normalize.from_open_data),
@@ -67,11 +65,13 @@ async def _fan_out(query: str, c: Constraints | None) -> tuple[list[Event], dict
         live += events
 
     live = [e for e in _dedupe(live) if matches_query(e, query)]
-    # Fixtures only fill in when the live sources found too little: a skipped
-    # source (no key) alone doesn't bring them in.
-    if len(live) < MIN_LIVE_RESULTS:
+    # Sample events are a fallback for an outage only: they fill in when no live
+    # source answered at all (every one failed, timed out or has no key). When a
+    # source answered, the plans use real events, even if there are few of them.
+    answered = any(line.startswith(("ok", "cached")) for line in status.values())
+    if not answered:
         fixtures = [e for e in _fixtures() if matches_query(e, query)]
-        status["fixtures"] = f"added {len(fixtures)} (only {len(live)} live results)"
+        status["fixtures"] = f"added {len(fixtures)} (no live source answered)"
         live = _dedupe(live + fixtures)
     return live, status
 

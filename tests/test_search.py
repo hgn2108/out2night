@@ -196,9 +196,14 @@ def test_timeout_and_error_fall_back_to_fixtures(monkeypatch):
     events, status = search.search_with_status("comedy")
     assert status["ticketmaster"].startswith("timeout")
     assert status["nyc_open_data"] == "error: RuntimeError: down"
-    assert "only 0 live" in status["fixtures"]
+    assert "no live source answered" in status["fixtures"]
     assert events and all(e.category == "comedy" for e in events)
 
+def test_no_sample_events_when_a_live_source_answered(monkeypatch):
+    _use(monkeypatch, "web_search", lambda q, k, c: [WEB_EVENT])
+    events, status = search.search_with_status("comedy")
+    assert "fixtures" not in status
+    assert [e.source_name for e in events] == ["web_search"]
 
 def test_results_are_cached(monkeypatch):
     calls = []
