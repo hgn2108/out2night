@@ -26,6 +26,7 @@ TODO (Person A): steps and what you should see.
 4. A new card appears after about 5 seconds, read as Dec 29, 7:00 PM, $20, 21+, with "It's 21+ and the youngest of you is 20."
 5. On that card click **Check the listing**. After about 15 seconds the card shows "Differs from the official listing", lists where it disagrees with what you saved (the listing is all ages and costs more than $20), and links to the listing.
 6. Reload the page. The stash and the check result are still there.
+7. Click **Re-check my stash**. The background re-checker runs on your stash now instead of waiting for its 3-hour schedule, and any event starting within a day gets a "Coming up" notice at the top.
 
 ### 3. Approve a calendar file and a group text
 
@@ -42,7 +43,7 @@ TODO (Person A): steps and what you should see.
 | Structured output | Tools and Harnesses | `stash/intake.py` (flyer, link or caption to an `Event`), `stash/critic.py` |
 | Human-in-the-loop approval | Tools and Harnesses | `stash/actions.py`, `stash/api.py` (`/stash/actions`), `static/stash.js` |
 | Generator/critic | Multi-Agent | `stash/critic.py` checks what `stash/intake.py` extracted against the official listing found with Google Search |
-| Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves notices in `/stash/inbox` |
+| Inbox + background agents | Multi-Agent | `stash/rechecker.py` runs every 3 hours from Cloud Scheduler (`POST /stash/recheck`), re-checks upcoming stashed events and leaves "Changed since you saved it" and "Coming up" notices in `/stash/inbox`. **Re-check my stash** in the drawer runs it now |
 | Memory across sessions | Memory and Context | `stash/store.py` (Firestore, one stash per handle) |
 | Tracing with Langfuse | Observability | `tracing.py`, `@observe` in `agent.py` and `stash/` |
 | Offline eval suite | Evaluation | `evals/extraction.py`, `evals/flyer_labels.csv` |

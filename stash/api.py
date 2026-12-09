@@ -117,6 +117,12 @@ def recheck(x_recheck_token: str = Header("")):
     return rechecker.sweep()
 
 
+@router.post("/recheck/mine")
+def recheck_mine(x_user: str = Header("guest")):
+    """Run the background re-checker now on this user's stash."""
+    return rechecker.sweep_user(x_user)
+
+
 @router.get("/inbox")
 def inbox(x_user: str = Header("guest")):
     return store.list_notices(x_user)

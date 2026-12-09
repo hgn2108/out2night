@@ -113,11 +113,18 @@ def list_users() -> list[str]:
 
 # Notices the background re-checker leaves for the user.
 
-def add_notice(user: str, notice: dict) -> None:
+def add_notice(user: str, notice: dict) -> bool:
+    """Add a notice unless one with the same id exists. Returns whether it was added."""
     if _firestore():
-        _user_doc(user).collection("inbox").document(notice["id"]).set(notice)
-    else:
-        _mem_inbox.setdefault(user, {})[notice["id"]] = notice
+        ref = _user_doc(user).collection("inbox").document(notice["id"])
+        if ref.get().exists:
+            return False
+        ref.set(notice)
+        return True
+    if notice["id"] in _mem_inbox.get(user, {}):
+        return False
+    _mem_inbox.setdefault(user, {})[notice["id"]] = notice
+    return True
 
 
 def list_notices(user: str) -> list[dict]:

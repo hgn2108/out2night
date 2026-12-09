@@ -78,7 +78,9 @@
   const pending = el("div");
   const list = el("div");
   const inbox = el("div");
-  panel.append(head, sub, who, drop, fileInput, paste, notice, pending, inbox, list);
+  const recheck = el("button", "plain recheck", "Re-check my stash");
+  recheck.onclick = () => recheckNow(recheck);
+  panel.append(head, sub, who, drop, fileInput, paste, notice, pending, recheck, inbox, list);
   document.body.append(toggle, panel);
 
   // ----- cards -----
@@ -229,8 +231,8 @@
   async function refreshInbox() {
     const notes = await api("/stash/inbox").catch(() => []);
     inbox.replaceChildren(...notes.map((n) => {
-      const box = el("div", "check conflict inbox");
-      box.append(el("strong", "", "Changed since you saved it: " + n.title));
+      const box = el("div", "check inbox " + (n.kind === "Coming up" ? "confirmed" : "conflict"));
+      box.append(el("strong", "", `${n.kind || "Changed since you saved it"}: ${n.title}`));
       n.lines.forEach((line) => box.append(el("div", "", line)));
       if (n.url) {
         const link = el("a", "", "Open the listing");
@@ -242,6 +244,18 @@
       box.append(ok);
       return box;
     }));
+  }
+
+  async function recheckNow(button) {
+    button.disabled = true; button.textContent = "Re-checking, up to a minute...";
+    try {
+      const r = await api("/stash/recheck/mine", { method: "POST" });
+      say("", r.checked || r.notices
+        ? `Re-checked ${r.checked} event${r.checked === 1 ? "" : "s"}, ${r.notices} new notice${r.notices === 1 ? "" : "s"}.`
+        : "Nothing coming up needs a re-check.");
+    } catch (err) { say("error", err.message); }
+    button.disabled = false; button.textContent = "Re-check my stash";
+    refresh();
   }
 
   async function refresh() {

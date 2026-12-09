@@ -80,3 +80,4 @@
 #stash .inbox { margin: 0 0 .7rem; }
 #stash .inbox button { display: block; margin-top: .35rem; }
 #stash .note { margin-top: .4rem; font-size: .82rem; color: #7a4b00; background: #fff4dc; border-radius: 6px; padding: .3rem .5rem; }
+#stash .recheck { display: block; margin: .2rem 0 .6rem auto; font-size: .82rem; }
