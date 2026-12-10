@@ -96,6 +96,7 @@ What we would track at scale:
 * guardrails against prompt injections are just rudimentary right now (regex), so more robust guardrails should be put in place to prevent possible injections/attacks from public posts
 * there's no login/authentication yet, so anyone who knows a user's handle can just modify their data and have access to their plans
 * Data in Firestore right now are also kept indefinitely, need a delete-account path
+* TicketMaster didn't provide an API key in time. TicketMaster tool is set up and can be deployed once a key is set in place
 * Logistical ambiguities:
   - posts with no years are inferred to be this year
   - transit times are estimated from Routes API and might not accurately reflect late night timing or day-off changes
