@@ -15,10 +15,8 @@ This project starts from [NYC Food Hunter](https://github.com/gsr2149/NYC-Food-A
 
 ### 1. Find events for a group
 
-### 1. Find events for a group
-
 1. Open the deployed agent. Type or click **21+ comedy in Brooklyn under $30 this Friday**.
-2. After 20 to 40 seconds, two or three plan cards appear. Above them, one pill per source shows
+2. After about a minute (up to two), two or three plan cards appear. Above them, one pill per source shows
    what happened: `web_search: ok (n)`, `nyc_open_data: ok (n)` and `ticketmaster: skipped`
    (we have no Ticketmaster key). Each card has:
    - a dinner stop picked by the Project 1 restaurant agent (name, address, rating, map link), or a

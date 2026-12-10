@@ -19,6 +19,7 @@ from tracing import observe
 
 _FIXTURES = Path(__file__).parent.parent / "fixtures" / "events.json"
 SOURCE_TIMEOUT = 10        # seconds per source
+WEB_SEARCH_TIMEOUT = 30    # grounded search takes 14 to 20 seconds per wording
 CACHE_TTL = 15 * 60        # seconds
 SOURCES = {
     "ticketmaster": (sources.fetch_ticketmaster, normalize.from_ticketmaster),
@@ -85,13 +86,14 @@ async def _run_source(name: str, query: str, keyword: str, c: Constraints | None
         return hit[1], f"cached ({len(hit[1])})"
 
     fetch, to_event = SOURCES[name]
+    limit = WEB_SEARCH_TIMEOUT if name == "web_search" else SOURCE_TIMEOUT
     traced = observe(name=f"source_{name}")(fetch)     # one span per source, side by side in the trace
     try:
-        raw = await asyncio.wait_for(asyncio.to_thread(traced, query, keyword, c), SOURCE_TIMEOUT)
+        raw = await asyncio.wait_for(asyncio.to_thread(traced, query, keyword, c), limit)
     except sources.SourceSkipped as e:
         return [], f"skipped: {e}"
     except asyncio.TimeoutError:
-        return [], f"timeout after {SOURCE_TIMEOUT}s"
+        return [], f"timeout after {limit}s"
     except Exception as e:
         return [], f"error: {describe_error(e)}"
 

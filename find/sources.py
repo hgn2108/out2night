@@ -17,7 +17,7 @@ import contextvars
 import json
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -130,15 +130,22 @@ ticket price, and always fill in the price when it does. Use "not_stated" unless
 page states an age rule in words."""
 
 
+WORDINGS_DEADLINE = 24    # seconds; the fan-out allows web search 30 in all
+
+
 def fetch_web_search(query: str, keyword: str, c: Constraints | None) -> list[dict]:
     """Three grounded searches at once, worded differently, so a narrow request still finds enough."""
     if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_GENAI_USE_VERTEXAI")):
         raise SourceSkipped("no Gemini key")
     start, end = _window(c)
     queries = search_queries(query, keyword, c, start)
-    with ThreadPoolExecutor(max_workers=len(queries)) as pool:
-        outcomes = list(pool.map(
-            lambda q: contextvars.copy_context().run(_try_ground, q, start, end), queries))
+    pool = ThreadPoolExecutor(max_workers=len(queries))
+    futures = [pool.submit(contextvars.copy_context().run, _try_ground, q, start, end) for q in queries]
+    done, _ = wait(futures, timeout=WORDINGS_DEADLINE)
+    pool.shutdown(wait=False, cancel_futures=True)     # a slow wording doesn't hold up the others
+    outcomes = [f.result() for f in futures if f in done]
+    if not outcomes:
+        raise TimeoutError(f"no search finished in {WORDINGS_DEADLINE}s")
     items = [i for found, _ in outcomes for i in found]
     errors = [e for _, e in outcomes if e is not None]
     if not items and errors:
@@ -180,7 +187,7 @@ def _ground(query: str, start: datetime, end: datetime) -> list[dict]:
         config=types.GenerateContentConfig(
             tools=[types.Tool(google_search=types.GoogleSearch())],
             temperature=0,
-            thinking_config=types.ThinkingConfig(thinking_budget=0),   # fast enough for the 10s limit
+            thinking_config=types.ThinkingConfig(thinking_budget=0),   # keeps each search under 25s
         ),
     )
     text = response.text or ""
