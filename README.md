@@ -72,7 +72,7 @@ The stash is also an MCP server at `https://out2night-343981342907.us-east1.run.
 | Concept | Group | File |
 |---|---|---|
 | Router pattern | Multi-Agent | `find/router.py` sends each message to search, stash intake, a stash question or planning (Gemini with an enum answer, keyword fallback) |
-| Parallel fan-out | Multi-Agent | `find/search.py` runs Ticketmaster, NYC Open Data and Gemini search grounding at the same time, 10 seconds each, cached 15 minutes; `find/sources.py`, `find/normalize.py` map each source to the `Event` schema. `python -m find.check_sources` shows what each source returns |
+| Parallel fan-out | Multi-Agent | `find/search.py` runs Ticketmaster, NYC Open Data and Gemini search grounding at the same time (10 seconds each, 30 for search grounding), cached 15 minutes; `find/sources.py`, `find/normalize.py` map each source to the `Event` schema. `python -m find.check_sources` shows what each source returns |
 | Guardrails | Tools and Harnesses | `find/guardrail.py`: no plan leaves with a 21+ or unstated-age event for an under-21 group, over budget, or without a source link. What it blocked is listed in the answer and recorded as the `guardrail_blocked` score in the trace |
 | Agent-as-tool-call | Multi-Agent | `find/dinner.py` calls the Project 1 agent (`agent.run_turn`) as a tool for a dinner spot near each event; `find/planner.py` builds the plans |
 | Dynamic instructions | Tools and Harnesses | `find/prompts.py` builds the system prompt per run from today's date, the group's ages and budget (`find/constraints.py`) and the tastes in the user's stash |
