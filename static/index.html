@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Out Tonight NYC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0A1330; --bg-bottom: #2B1848; --surface: rgba(24,30,66,.78); --surface-2: rgba(36,40,84,.9); --line: #34386B;
+      --ink: #F1EEFA; --muted: #A8A6C8; --amber: #F6C177; --amber-2: #FFD89A; --amber-dim: rgba(246,193,119,.15);
+      --lilac: #B9A7FF; --dinner: #FF9E7A;
+      --ok: #5FD38D; --warn: #F2B544; --bad: #FF8A80; --radius: 16px;
+      --shadow: 0 1px 2px rgba(0,0,0,.25), 0 8px 24px rgba(0,0,0,.25);
+      --head: "Unbounded", system-ui, sans-serif; --body: "DM Sans", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 5rem; }
+    html { background: var(--bg-bottom); }
+    body { font-family: var(--body); margin: 0; color: var(--ink); -webkit-font-smoothing: antialiased; min-height: 100vh; }
+    a { color: var(--lilac); }
+    button { font-family: var(--body); }
+
+    /* top bar: the Stash button (stash.js) sits fixed at the top right, so leave room for it */
+    .topbar { position: sticky; top: 0; z-index: 20; background: rgba(10,19,48,.72); backdrop-filter: blur(10px);
+              border-bottom: 1px solid var(--line); }
+    .topbar-inner { max-width: 820px; margin: 0 auto; height: 4.25rem; padding: 0 1rem;
+                    display: flex; align-items: center; gap: 1rem; }
+    .brand { display: flex; align-items: center; gap: .65rem; text-decoration: none; color: var(--ink); }
+    .brand-mark { width: 2.1rem; height: 2.1rem; border-radius: 10px; background: var(--amber); color: var(--bg);
+                  display: grid; place-items: center; font-size: 1.1rem; }
+    .brand-name { font-family: var(--head); font-weight: 700; font-size: 1.05rem; letter-spacing: -.01em; line-height: 1; }
+    .brand-sub { font-size: .78rem; color: var(--muted); margin-top: .25rem; }
+    .topbar #newChat { margin-left: auto; }
+    #stash-toggle { border-color: var(--amber) !important; box-shadow: 0 0 14px rgba(246,193,119,.25); }
+
+    main { max-width: 820px; margin: 0 auto; padding: 1.5rem 1rem 11.5rem; }
+
+    /* welcome */
+    #welcome { padding: 2.25rem 0 0; }
+    #welcome h1 { font-family: var(--head); font-weight: 700; text-align: center; letter-spacing: -.02em; line-height: 1.15;
+                  font-size: clamp(1.7rem, 5vw, 2.5rem); margin: 0 0 .7rem; }
+    #welcome h1 em { font-style: normal; color: var(--amber); }
+    .lede { color: var(--muted); text-align: center; max-width: 34rem; margin: 0 auto .5rem; line-height: 1.6; }
+    .section-label { font-family: var(--head); font-size: .72rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase;
+                     color: var(--muted); margin: 2rem 0 .7rem; display: flex; justify-content: space-between; align-items: baseline; }
+    .section-label button { font-family: var(--body); letter-spacing: normal; text-transform: none; font-size: .82rem; }
+
+    /* I: quick plan builder */
+    .builder { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem; box-shadow: var(--shadow); }
+    .fields { display: grid; grid-template-columns: repeat(9, 1fr); gap: .7rem; }
+    .field { display: flex; flex-direction: column; gap: .3rem; grid-column: span 2; min-width: 0; }
+    .field.sm { grid-column: span 1; }
+    .field label { font-size: .75rem; color: var(--muted); }
+    .field input, .field select { width: 100%; font: inherit; font-size: .95rem; color: var(--ink); background: var(--surface-2);
+             border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; outline: none; }
+    .field input:focus, .field select:focus { border-color: var(--amber); }
+    .money { position: relative; } .money::before { content: "$"; position: absolute; left: .65rem; top: .58rem; color: var(--muted); }
+    .money input { padding-left: 1.35rem; }
+    .builder-foot { display: flex; align-items: center; gap: .8rem; margin-top: .9rem; flex-wrap: wrap; }
+    .preview { flex: 1; min-width: 12rem; font-size: .86rem; color: var(--muted); font-style: italic; }
+
+    .primary { border: none; border-radius: 999px; background: var(--amber); color: var(--bg); font-weight: 700; font-size: .95rem;
+               padding: .65rem 1.3rem; cursor: pointer; transition: background .15s; }
+    .primary:hover { background: var(--amber-2); }
+    .primary:disabled { opacity: .5; cursor: wait; }
+    .ghost { font-size: .85rem; font-weight: 700; color: var(--amber); background: none; border: 1px solid var(--line);
+             border-radius: 999px; padding: .45rem .9rem; cursor: pointer; }
+    .ghost:hover { background: var(--amber-dim); }
+
+    /* J: stash preview */
+    .flyers { display: grid; grid-auto-flow: column; grid-auto-columns: 10.5rem; gap: .7rem; overflow-x: auto;
+              padding-bottom: .4rem; scroll-snap-type: x mandatory; }
+    .flyer { scroll-snap-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+             display: flex; flex-direction: column; }
+    .flyer-img { height: 8rem; background: linear-gradient(135deg, #24396A, #3B2A5E); background-size: cover; background-position: top;
+                 display: flex; align-items: flex-end; padding: .4rem; }
+    .flyer-age { font-size: .68rem; font-weight: 700; background: rgba(10,19,48,.85); color: var(--ink); border-radius: 999px; padding: .1rem .45rem; }
+    .flyer-body { padding: .6rem .7rem .7rem; display: flex; flex-direction: column; gap: .2rem; flex: 1; }
+    .flyer-title { font-weight: 700; font-size: .88rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .flyer-meta { font-size: .76rem; color: var(--muted); }
+    .flyer button { margin-top: auto; align-self: flex-start; font-size: .78rem; padding: .35rem .7rem; }
+    .flyers-empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; padding: 1rem; color: var(--muted); font-size: .9rem; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .chip { border-radius: 999px; padding: .45rem .9rem; background: var(--surface); border: 1px solid var(--line);
+            font-size: .86rem; color: var(--ink); cursor: pointer; }
+    .chip:hover { border-color: var(--amber); }
+
+    /* M: night sky behind the page, skyline under the heading */
+    .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+           background: radial-gradient(900px 420px at 50% 105%, rgba(246,193,119,.16), rgba(0,0,0,0) 70%),
+                       linear-gradient(180deg, var(--bg) 0%, #18163F 55%, var(--bg-bottom) 100%); }
+    .stars { position: absolute; inset: 0; }
+    .star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: white; opacity: .2;
+            animation: twinkle var(--t, 4s) ease-in-out var(--d, 0s) infinite; }
+    .star.big { width: 3px; height: 3px; box-shadow: 0 0 6px rgba(255,255,255,.7); }
+    @keyframes twinkle { 0%, 100% { opacity: .15; } 50% { opacity: .9; } }
+    .moon { position: absolute; top: 5.5rem; right: max(1.5rem, calc(50% - 30rem)); width: 3.2rem; height: 3.2rem; border-radius: 50%;
+            box-shadow: inset -.8rem -.2rem 0 0 #F6E7C8; filter: drop-shadow(0 0 14px rgba(246,231,200,.35)); transform: rotate(-20deg); }
+    .hero { position: relative; padding-bottom: 1px; }
+    .skyline { display: block; width: 100%; height: 5.5rem; margin: -1rem 0 0;
+               -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent), linear-gradient(to top, transparent, #000 40%);
+               -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent), linear-gradient(to top, transparent, #000 40%);
+               mask-composite: intersect; }
+    .skyline .win { fill: var(--amber); animation: flicker 7s ease-in-out infinite; }
+    .skyline .win:nth-child(3n) { animation-delay: -2s; } .skyline .win:nth-child(4n) { animation-delay: -4.5s; opacity: .7; }
+    @keyframes flicker { 0%, 100% { opacity: .9; } 45% { opacity: .35; } 55% { opacity: .9; } }
+    @media (prefers-reduced-motion: reduce) { .star, .skyline .win { animation: none; } }
+
+    /* L: borough chips above the message box */
+    .boroughs { max-width: 820px; margin: 0 auto .55rem; display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; }
+    .boroughs::-webkit-scrollbar { display: none; }
+    .boro { flex: none; font-size: .8rem; padding: .3rem .75rem; border-radius: 999px; cursor: pointer;
+            background: var(--surface); border: 1px solid var(--line); color: var(--muted); backdrop-filter: blur(6px); }
+    .boro:hover { color: var(--ink); }
+    .boro[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: #1B1440; font-weight: 700; }
+    .boro-label { flex: none; font-size: .75rem; color: var(--muted); align-self: center; margin-right: .1rem; }
+
+    /* conversation */
+    .user { text-align: right; margin: 1.5rem 0 .75rem; }
+    .user span { display: inline-block; background: linear-gradient(135deg, #5B3FA8, #7A4FB8); color: white; font-weight: 500; padding: .6rem .95rem;
+                 border-radius: 16px 16px 4px 16px; max-width: 80%; text-align: left; line-height: 1.45; }
+    .bot { margin: .75rem 0; white-space: pre-wrap; line-height: 1.6; background: var(--surface);
+           border: 1px solid var(--line); border-radius: var(--radius); padding: .9rem 1.1rem; }
+    .thinking { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-style: italic; }
+    .thinking::before { content: ""; width: 1rem; height: 1rem; border-radius: 50%; flex: none;
+                        border: 2px solid var(--line); border-top-color: var(--amber); animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* how the answer was made: route, sources, effort */
+    .trace { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: .25rem 0 .6rem; font-size: .78rem; color: var(--muted); }
+    .pill { display: inline-flex; align-items: center; gap: .35rem; }
+    .pill::before { content: ""; width: .45rem; height: .45rem; border-radius: 50%; background: var(--line); }
+    .pill.ok::before { background: var(--ok); } .pill.warn::before { background: var(--warn); } .pill.bad::before { background: var(--bad); }
+    details.debug { font-size: .8rem; color: var(--muted); margin: .5rem 0 0; }
+    details.debug summary { cursor: pointer; }
+    details.debug pre { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); padding: .6rem; border-radius: 8px; color: var(--ink); }
+
+    /* itinerary cards */
+    .cards { display: grid; gap: .9rem; margin: .5rem 0; }
+    #log .card { background: var(--surface); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: var(--radius);
+                 padding: 1.1rem 1.2rem 1rem; box-shadow: var(--shadow); }
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+    .card-label { font-family: var(--head); font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+    .card-total { font-weight: 700; font-size: 1.2rem; white-space: nowrap; color: var(--amber); }
+    .card-total small { font-weight: 400; font-size: .78rem; color: var(--muted); }
+    .reason { margin: .35rem 0 .9rem; color: var(--muted); line-height: 1.5; }
+    .stops { list-style: none; padding: 0; margin: 0 0 0 .3rem; border-left: 2px solid var(--line); }
+    .stop { position: relative; padding: .4rem 0 .55rem 1.1rem; }
+    .stop::before { content: ""; position: absolute; left: -7px; top: .75rem; width: 12px; height: 12px; border-radius: 50%;
+                    background: var(--lilac); box-shadow: 0 0 0 3px #1A1D45; }
+    .stop.dinner::before { background: var(--dinner); }
+    .stop.travel { padding-top: .15rem; padding-bottom: .3rem; }
+    .stop.travel::before { background: var(--surface); border: 2px solid var(--muted); width: 8px; height: 8px; left: -5px; top: .55rem; box-shadow: none; }
+    .stop.travel .stop-title { font-weight: 400; color: var(--muted); font-size: .9rem; }
+    .stop.travel .stop-cost { visibility: hidden; }
+    .stop-top { display: flex; justify-content: space-between; gap: 1rem; }
+    .stop-time { display: inline-block; color: var(--muted); font-size: .8rem; margin-right: .45rem; font-variant-numeric: tabular-nums; }
+    .stop-title { font-weight: 700; }
+    .stop-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .stop-detail { font-size: .85rem; color: var(--muted); margin-top: .2rem; overflow-wrap: anywhere; }
+    .badge { display: inline-block; font-size: .7rem; padding: .08rem .5rem; border-radius: 999px; margin-left: .35rem; vertical-align: middle; }
+    .badge.stash { background: rgba(246,193,119,.14); color: var(--amber); border: 1px solid rgba(246,193,119,.35); }
+    .badge.sample { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+
+    .removed, .notes { margin: .6rem 0; font-size: .88rem; }
+    .removed summary { cursor: pointer; color: var(--bad); }
+    .removed ul { margin: .35rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+    .notes { color: var(--muted); }
+
+    /* composer */
+    #f { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
+         background: linear-gradient(to top, var(--bg-bottom) 78%, rgba(43,24,72,0)); padding: 1.6rem 1rem 1.1rem; }
+    .composer { max-width: 820px; margin: 0 auto; display: flex; backdrop-filter: blur(10px); gap: .5rem; align-items: center;
+                background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+                padding: .35rem .35rem .35rem 1.15rem; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+    .composer:focus-within { border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-dim), 0 8px 30px rgba(0,0,0,.4); }
+    #msg { flex: 1; min-width: 0; border: none; outline: none; background: none; font: inherit; font-size: 1rem; color: var(--ink); padding: .5rem 0; }
+    #msg::placeholder { color: var(--muted); }
+    .hint { max-width: 820px; margin: .45rem auto 0; text-align: center; font-size: .72rem; color: var(--muted); }
+
+    @media (max-width: 640px) {
+      .fields { grid-template-columns: repeat(2, 1fr); }
+      .field, .field.sm { grid-column: span 1; }
+    }
+    @media (max-width: 560px) {
+      .topbar-inner { padding-right: 8.5rem; }   /* room for the Stash button */
+      .brand-sub { display: none; }
+      .brand-name { font-size: .9rem; white-space: nowrap; }
+      .brand-mark { width: 1.8rem; height: 1.8rem; }
+      #newChat { white-space: nowrap; padding: .3rem .75rem; font-size: 1.1rem; line-height: 1.2; }
+      .nc-label { display: none; }
+      .user span { max-width: 92%; }
+      #log .card { padding: .95rem .9rem .85rem; }
+    }
+  </style>
+  <link rel="stylesheet" href="/static/stash.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><div class="stars" id="stars"></div><div class="moon"></div></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Out Tonight NYC home">
+        <span class="brand-mark" aria-hidden="true">☾</span>
+        <span><div class="brand-name">Out Tonight NYC</div>
+              <div class="brand-sub">Nights out that fit everyone's age and budget</div></span>
+      </a>
+      <button type="button" id="newChat" class="ghost" aria-label="New chat">+<span class="nc-label"> New chat</span></button>
+    </div>
+  </header>
+
+  <main>
+    <div id="log">
+      <section id="welcome">
+        <div class="hero">
+        <h1>Where are we going <em>tonight?</em></h1>
+        <p class="lede">Tell me who's going, how old everyone is, your budget and the day.
+           I'll build two or three plans with an event and dinner, starting from what you've saved.</p>
+        <svg class="skyline" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
+          <path fill="#120F2E" d="M0 90V62h28V48h22v14h14V30h8V18h4v12h8v32h20V40h30v22h12V52h18V26l10-10 10 10v36h16V44h26v18h10V34h6V8h3v26h6v28h18V50h24v12h14V38h34v24h12V46h18V22h4V10h2v12h4v40h20V54h16V36h28v26h14V58h22V30l14-12 14 12v32h12V44h30v18h16V50h20V28h8v-6h8v6h8v34h18V42h26v20h10V56h24V36h14v26h20V48h28v42z"/>
+          <g>
+            <rect class="win" x="84" y="36" width="3" height="4"/><rect class="win" x="84" y="48" width="3" height="4"/>
+            <rect class="win" x="196" y="30" width="3" height="4"/><rect class="win" x="204" y="44" width="3" height="4"/>
+            <rect class="win" x="298" y="14" width="2" height="4"/><rect class="win" x="300" y="40" width="3" height="4"/>
+            <rect class="win" x="392" y="44" width="3" height="4"/><rect class="win" x="452" y="26" width="2" height="4"/>
+            <rect class="win" x="540" y="34" width="3" height="4"/><rect class="win" x="548" y="48" width="3" height="4"/>
+            <rect class="win" x="606" y="40" width="3" height="4"/><rect class="win" x="660" y="30" width="3" height="4"/>
+            <rect class="win" x="664" y="44" width="3" height="4"/><rect class="win" x="742" y="44" width="3" height="4"/>
+          </g>
+        </svg>
+        </div>
+
+        <div class="section-label">Plan a night</div>
+        <div class="builder" id="builder">
+          <div class="fields">
+            <div class="field sm"><label for="b-size">People</label><input id="b-size" type="number" min="1" max="12" value="4"></div>
+            <div class="field sm"><label for="b-age">Youngest</label><input id="b-age" type="number" min="16" max="99" value="20"></div>
+            <div class="field sm"><label for="b-budget">Each</label><div class="money"><input id="b-budget" type="number" min="0" step="5" value="40"></div></div>
+            <div class="field"><label for="b-day">When</label>
+              <select id="b-day"><option>tonight</option><option>tomorrow</option><option>Friday</option><option selected>Saturday</option><option>Sunday</option></select></div>
+            <div class="field"><label for="b-where">Where</label>
+              <select id="b-where"><option value="">Anywhere in NYC</option><option>Brooklyn</option><option>Manhattan</option><option>Queens</option><option>the Bronx</option><option>Staten Island</option></select></div>
+            <div class="field"><label for="b-vibe">Vibe</label>
+              <select id="b-vibe"><option value="">Anything</option><option>comedy</option><option>live music</option><option>a party</option><option>theater</option><option>art</option></select></div>
+          </div>
+          <div class="builder-foot">
+            <span class="preview" id="b-preview"></span>
+            <button type="button" class="primary" id="b-go">Find plans</button>
+          </div>
+        </div>
+
+        <div class="section-label">Saved flyers · demo stash <button type="button" class="ghost" id="openStash">Add a flyer</button></div>
+        <div class="flyers" id="flyers"><div class="flyers-empty">Loading your stash…</div></div>
+
+        <div class="section-label">Or try</div>
+        <div class="chips">
+          <button type="button" class="chip" data-msg="21+ comedy in Brooklyn under $30 this Friday">21+ comedy in Brooklyn under $30 this Friday</button>
+          <button type="button" class="chip" data-msg="4 of us, one is 20, $40 each, Saturday">4 of us, one is 20, $40 each, Saturday</button>
+          <button type="button" class="chip" data-msg="What's in my stash?">What's in my stash?</button>
+          <button type="button" class="chip" data-msg="Something free tonight">Something free tonight</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <form id="f">
+    <div class="boroughs" role="group" aria-label="Borough">
+      <span class="boro-label">Where:</span>
+      <button type="button" class="boro" aria-pressed="true" data-boro="">Anywhere</button>
+      <button type="button" class="boro" aria-pressed="false" data-boro="Brooklyn">Brooklyn</button>
+      <button type="button" class="boro" aria-pressed="false" data-boro="Manhattan">Manhattan</button>
+      <button type="button" class="boro" aria-pressed="false" data-boro="Queens">Queens</button>
+      <button type="button" class="boro" aria-pressed="false" data-boro="the Bronx">Bronx</button>
+      <button type="button" class="boro" aria-pressed="false" data-boro="Staten Island">Staten Island</button>
+    </div>
+    <div class="composer">
+      <input id="msg" placeholder="e.g. 3 of us, all 19, $25 each, Friday in Bushwick" autocomplete="off" aria-label="Describe your night">
+      <button id="send" class="primary">Send</button>
+    </div>
+    <p class="hint">Plans check ages, budgets and listings. Confirm details on the source page before you go.</p>
+  </form>
+
+<script>
+const log = document.getElementById("log");
+const startHTML = log.innerHTML;
+const URL_RE = /(https?:\/\/[^\s·]+)/g;
+let sessionId = null;
+let chatId = 0;
+
+// Build elements with textContent only: event titles come from the web and must never run as HTML.
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function withLinks(text) {
+  const span = el("span");
+  let last = 0;
+  for (const m of text.matchAll(URL_RE)) {
+    span.append(text.slice(last, m.index));
+    const a = el("a", "", /google\.com\/maps|maps\.google/.test(m[0]) ? "map" : "source");
+    a.href = m[0]; a.target = "_blank"; a.rel = "noopener";
+    span.append(a);
+    last = m.index + m[0].length;
+  }
+  span.append(text.slice(last));
+  return span;
+}
+
+function money(n) { return "$" + Number(n).toFixed(2); }
+
+function when(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);   // naive NYC time from the server; shown as written
+  return d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function add(cls, text) {
+  const d = el("div", cls);
+  if (cls === "user") d.append(el("span", "", text)); else d.textContent = text;
+  log.append(d);
+  d.scrollIntoView({ block: "end" });
+  return d;
+}
+
+function trace(data) {
+  const box = el("div", "trace");
+  if (data.route) box.append(el("span", "pill", "route: " + data.route));
+  for (const [name, status] of Object.entries(data.sources || {})) {
+    const kind = /^(ok|cached)/.test(status) ? "ok" : /^skipped|added/.test(status) ? "warn" : "bad";
+    box.append(el("span", "pill " + kind, name.replace(/_/g, " ") + ": " + status));
+  }
+  if (data.effort) box.append(el("span", "pill", "effort: " + data.effort.level + " (" + data.effort.why + ")"));
+  return box;
+}
+
+function debug(data) {
+  const d = el("details", "debug");
+  d.append(el("summary", "", "How this answer was made"));
+  d.append(el("pre", "", JSON.stringify({ tool_calls: data.tool_calls, constraints: data.constraints }, null, 2)));
+  return d;
+}
+
+function card(plan) {
+  const c = el("div", "card");
+  const head = el("div", "card-head");
+  head.append(el("div", "card-label", plan.label));
+  const total = el("div", "card-total", money(plan.total_per_person) + " ");
+  total.append(el("small", "", "per person"));
+  head.append(total);
+  c.append(head, el("p", "reason", plan.reason));
+
+  const ul = el("ul", "stops");
+  for (const s of plan.stops) {
+    const li = el("li", "stop " + s.kind);
+    const top = el("div", "stop-top");
+    const left = el("div");
+    if (s.start) left.append(el("span", "stop-time", when(s.start)));
+    left.append(el("span", "stop-title", s.title.replace(/^Fixture:\s*/, "")));
+    if (s.from_stash) left.append(el("span", "badge stash", "★ from your stash"));
+    if (/^Fixture:/.test(s.title)) left.append(el("span", "badge sample", "sample data"));
+    top.append(left, el("span", "stop-cost", money(s.cost_per_person)));
+    li.append(top);
+    if (s.detail) {
+      const det = el("div", "stop-detail");
+      det.append(withLinks(s.detail));
+      li.append(det);
+    }
+    ul.append(li);
+  }
+  c.append(ul);
+  return c;
+}
+
+function renderAnswer(data) {
+  const wrap = el("div", "bot-wrap");
+  wrap.append(trace(data));
+  const plans = data.itineraries || [];
+  if (plans.length) {
+    const cards = el("div", "cards");
+    plans.forEach(p => cards.append(card(p)));
+    wrap.append(cards);
+    if (data.removed && data.removed.length) {
+      const r = el("details", "removed");
+      r.append(el("summary", "", "Removed " + data.removed.length + " option" + (data.removed.length > 1 ? "s" : "") + " that didn't fit"));
+      const ul = el("ul");
+      data.removed.forEach(line => ul.append(el("li", "", line.replace(/Fixture:\s*/g, ""))));
+      r.append(ul);
+      wrap.append(r);
+    }
+    (data.notes || []).forEach(n => wrap.append(el("p", "notes", n)));
+  } else {
+    wrap.append(el("div", "bot", data.response));
+  }
+  wrap.append(debug(data));
+  log.append(wrap);
+  wrap.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+document.getElementById("newChat").onclick = () => {
+  chatId++; sessionId = null; log.innerHTML = startHTML;
+  setUpWelcome();
+  const input = document.getElementById("msg"); input.value = ""; input.focus();
+};
+
+document.getElementById("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const myChat = chatId;
+  const input = document.getElementById("msg");
+  const send = document.getElementById("send");
+  const message = withBorough(input.value.trim()); if (!message) return;
+  document.getElementById("welcome")?.remove();
+  input.value = ""; add("user", message);
+  const waiting = add("bot thinking", "Checking events, ages and budgets…");
+  send.disabled = true;
+  try {
+    const res = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, session_id: sessionId }) });
+    const data = await res.json();
+    if (myChat !== chatId) return;
+    waiting.remove();
+    if (!res.ok) { add("bot", "Error: " + data.detail); return; }
+    sessionId = data.session_id;
+    renderAnswer(data);
+  } catch (err) {
+    waiting.remove();
+    add("bot", "Couldn't reach the server. Try again in a moment.");
+  } finally {
+    send.disabled = false;
+  }
+};
+
+// L: the chosen borough is added to whatever is sent, unless the message already names one.
+let borough = "";
+const BORO_RE = /brooklyn|manhattan|queens|bronx|staten island|harlem|bushwick|williamsburg|astoria/i;
+function withBorough(message) {
+  if (!message || !borough || BORO_RE.test(message) || /stash/i.test(message)) return message;
+  return message + " in " + borough;
+}
+document.querySelectorAll(".boro").forEach((b) => {
+  b.onclick = () => {
+    borough = b.dataset.boro;
+    document.querySelectorAll(".boro").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+    const where = document.getElementById("b-where");
+    if (where) { where.value = borough; updatePreview(); }
+  };
+});
+
+// M: scatter the stars once.
+(function stars() {
+  const box = document.getElementById("stars");
+  for (let i = 0; i < 90; i++) {
+    const s = el("span", "star" + (i % 9 === 0 ? " big" : ""));
+    s.style.left = Math.random() * 100 + "%";
+    s.style.top = Math.random() * 70 + "%";
+    s.style.setProperty("--t", (3 + Math.random() * 4).toFixed(1) + "s");
+    s.style.setProperty("--d", (-Math.random() * 6).toFixed(1) + "s");
+    box.append(s);
+  }
+})();
+
+function ask(message) {
+  document.getElementById("msg").value = message;
+  document.getElementById("f").requestSubmit();
+}
+
+// Quick plan builder: turns the fields into the same kind of message a person would type.
+function builderMessage() {
+  const v = (id) => document.getElementById(id)?.value.trim() || "";
+  const size = parseInt(v("b-size"), 10) || 1, age = v("b-age"), budget = v("b-budget");
+  const parts = [size === 1 ? "just me" : size + " of us"];
+  if (age) parts.push((size === 1 ? "I'm " : "youngest is ") + age);
+  parts.push(budget === "" ? "" : Number(budget) === 0 ? "free only" : "$" + budget + (size === 1 ? "" : " each"));
+  let what = v("b-vibe") || "";
+  if (v("b-where")) what = (what ? what + " " : "") + "in " + v("b-where");
+  if (what) parts.push(what);
+  parts.push(v("b-day"));
+  return parts.filter(Boolean).join(", ");
+}
+function updatePreview() {
+  const p = document.getElementById("b-preview");
+  if (p) p.textContent = "“" + builderMessage() + "”";
+}
+
+// Saved flyers: the stash the chat plans with. The chat sends no X-User yet, so the
+// server plans against the seeded stash; read the same one so the two agree.
+const CHAT_USER = "grader";
+const FLYER_ART = { nervous: "nervous-records", sleigh: "sleigh", "young money": "young-money", friendsmas: "friendsmas",
+                    kpop: "kpopsound", covers: "covers-4-lovers", westwood: "westwood", literary: "literary-cafe" };
+const AGE_SHORT = { all_ages: "All ages", "18_plus": "18+", "21_plus": "21+" };
+function flyerArt(title) {
+  const t = title.toLowerCase();
+  const key = Object.keys(FLYER_ART).find((k) => t.includes(k));
+  return key ? "/static/examples/" + FLYER_ART[key] + ".jpg" : null;
+}
+function dayText(iso) {
+  return new Date(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+}
+async function loadFlyers() {
+  const box = document.getElementById("flyers");
+  if (!box) return;
+  try {
+    const res = await fetch("/stash", { headers: { "X-User": CHAT_USER } });
+    const items = (await res.json()).map((c) => c.event);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const upcoming = items.filter((e) => e.start && new Date(e.start) >= today);
+    if (!upcoming.length) {
+      box.replaceChildren(el("div", "flyers-empty", "Nothing saved yet. Add a flyer and plans will start from it."));
+      return;
+    }
+    box.replaceChildren(...upcoming.map((e) => {
+      const f = el("div", "flyer");
+      const img = el("div", "flyer-img");
+      const art = flyerArt(e.title);
+      if (art) img.style.backgroundImage = `url("${art}")`;
+      if (AGE_SHORT[e.age_rule]) img.append(el("span", "flyer-age", AGE_SHORT[e.age_rule]));
+      const body = el("div", "flyer-body");
+      body.append(el("div", "flyer-title", e.title));
+      body.append(el("div", "flyer-meta", when(e.start) + (e.venue ? " · " + e.venue : "")));
+      const go = el("button", "ghost", "Plan around this");
+      go.type = "button";
+      go.onclick = () => ask(`Plan a night around ${e.title} on ${dayText(e.start)}`);
+      body.append(go);
+      f.append(img, body);
+      return f;
+    }));
+  } catch {
+    box.replaceChildren(el("div", "flyers-empty", "Couldn't load your stash right now."));
+  }
+}
+
+function setUpWelcome() {
+  const where = document.getElementById("b-where");
+  if (where) where.value = borough;
+  updatePreview();
+  loadFlyers();
+}
+
+// Delegated, because New chat rebuilds the welcome section.
+log.addEventListener("click", (e) => {
+  const chip = e.target.closest(".chip");
+  if (chip) return ask(chip.dataset.msg);
+  if (e.target.closest("#b-go")) return ask(builderMessage());
+  if (e.target.closest("#openStash")) window.Stash?.open();
+});
+log.addEventListener("input", (e) => {
+  if (e.target.id === "b-where") {   // keep the builder's Where and the borough chips in step
+    borough = e.target.value;
+    document.querySelectorAll(".boro").forEach((o) => o.setAttribute("aria-pressed", String(o.dataset.boro === borough)));
+  }
+  if (e.target.closest("#builder")) updatePreview();
+});
+document.addEventListener("stash:changed", loadFlyers);
+setUpWelcome();
+</script>
+<script src="/static/stash.js"></script>
+</body>
+</html>
